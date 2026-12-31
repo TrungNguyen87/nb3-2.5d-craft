@@ -184,8 +184,8 @@ def _core(mask, height):
 
 
 def _catch_lights(rgba, region, height):
-    """Painted and rendered eyes: two small white lights side by side, each in the dark of an iris.
-    Returns the two eyes, or []."""
+    """Big glossy eyes: two small white lights side by side, each in the dark of an iris. Returns the two
+    eyes, or []. Small eyes are left alone: armour and buckles glint in just the same way."""
     lum = rgba[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32) / 255.0
     s, _ = _hsv(rgba[..., :3])
     opaque = rgba[..., 3] > 200
@@ -232,28 +232,52 @@ def _catch_lights(rgba, region, height):
                 break
         else:
             return []
+        if max(rx, ry) < 0.025 * height:                # a glint in a crevice, not an eye
+            return []
         eyes.append({"center": [round(float(cols.mean()) + x0, 1), round(float(rows.mean()) + y0, 1)],
                      "radius": [round(float(rx), 1), round(float(ry), 1)]})
     return eyes
 
 
-def find_eyes(rgba, top, bottom, height):
+def _face(rgba, top, bottom, height):
+    """The box (x0, y0, x1, y1) round the face, found by its skin colour, or None."""
+    c = rgba[..., :3].astype(np.float32)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    high, low = c.max(axis=2), c.min(axis=2)
+    s, _ = _hsv(rgba[..., :3])
+    hue = np.where((r >= g) & (g >= b) & (high > low), 60 * (g - b) / np.maximum(high - low, 1), 400)
+    skin = (rgba[..., 3] > 200) & (hue >= 8) & (hue <= 33) & (s >= 0.22) & (s <= 0.68) & (high >= 110)
+    skin[:max(0, int(top))] = skin[int(bottom):] = False
+    labels, n = ndimage.label(ndimage.binary_opening(skin))
+    if not n:
+        return None
+    sizes = np.bincount(labels.ravel())[1:]
+    rows, cols = ndimage.find_objects(labels)[int(np.argmax(sizes))]
+    w, h = cols.stop - cols.start, rows.stop - rows.start
+    if sizes.max() < (0.06 * height) ** 2 or not 0.1 * height <= w <= 0.45 * height or h > 0.45 * height:
+        return None                                     # a button, or skin, hair and leather run together
+    return cols.start, rows.start, cols.stop, rows.stop
+
+
+def find_eyes(rgba, top, bottom, height, face=None):
     """Two eyes between rows top and bottom: glowing ones on a dark face, ones with a catch-light in
-    each, or dark ones on a light face."""
+    each, or dark ones on a light face. With a face box, dark ones are only looked for on the face."""
     rgb = rgba[..., :3]
     opaque = rgba[..., 3] > 200
     s, v = _hsv(rgb)
     region = np.zeros(opaque.shape, bool)
     region[max(0, int(top)):int(bottom)] = True
-    candidates = (                      # a glow lights part of the ring round it: judge the darker part
-        ("glow", (v > 0.82) & (s > 0.25), 35, lambda ring_v: ring_v < 0.45),
-        ("dark", (v < 0.34), 50, lambda ring_v: ring_v > 0.55),
-    )
-    for kind, m, part, ring_ok in candidates:
+    candidates = (("glow", (v > 0.82) & (s > 0.25)), ("dark", v < 0.34))
+    for kind, m in candidates:
         if kind == "dark":
             lit = _catch_lights(rgba, region, height)
             if lit:
                 return lit
+            if face:                    # gaps in armour and hair look just like eyes: keep to the face
+                x0, y0, x1, y1 = face
+                inside = np.zeros(region.shape, bool)
+                inside[y0:y1, x0:x1] = True
+                region = region & inside
         m = ndimage.binary_opening(m & opaque & region)
         labels, n = ndimage.label(m)
         blobs = []
@@ -267,7 +291,14 @@ def find_eyes(rgba, top, bottom, height):
                 continue
             blob = labels == i
             ring = ndimage.binary_dilation(blob, iterations=max(2, int(height * 0.02))) & ~ndimage.binary_dilation(blob) & opaque
-            if ring.sum() < 4 or not ring_ok(float(np.percentile(v[ring], part))):
+            if ring.sum() < 4:
+                continue
+            if kind == "dark":
+                if float(np.median(v[ring])) <= 0.55:
+                    continue
+            # a big glow lights much of the ring round it, so the darker part of the ring speaks for it;
+            # a small one must sit in the dark outright, or every glint on gilding would count
+            elif float(np.percentile(v[ring], 35 if max(bw, bh) >= 0.044 * height else 50)) >= 0.45:
                 continue
             blobs.append((area, float(xs.mean()), float(ys.mean()), bw / 2 + 0.5, bh / 2 + 0.5))
         best, score = None, 1e9
@@ -330,16 +361,23 @@ def propose(rgba, view="front", facing=None):
     core_ext, core_left, core_right = _extent(core)
     core_smooth = ndimage.uniform_filter1d(core_ext.astype(np.float32), max(3, H // 40))
     top = y0 + int(np.argmax(core_smooth[y0:y0 + int(0.6 * H)]))         # the widest row of the head
-    for low, high in ((0.15, 0.62), (0.1, 0.7)):     # where eyes mostly are first: hair and belts confuse
-        eyes = find_eyes(rgba, y0 + low * H, y0 + high * H, H)
+    face_box = _face(rgba, y0, y0 + 0.62 * H, H)
+    if face_box and not 0.2 * H <= face_box[3] - y0 <= 0.62 * H:
+        face_box = None
+    for low, high in ((0.15, 0.55), (0.1, 0.6)):     # the upper half: lower down are hands and buckles
+        eyes = find_eyes(rgba, y0 + low * H, y0 + high * H, H, face_box)
         if eyes:
+            face_box = None                          # the eyes say better where the neck is
             break
 
-    # the neck: under the eyes, or where the head narrows
+    # the neck: under the eyes, or under the face, or where the head narrows
     if eyes:
         apart = abs(eyes[1]["center"][0] - eyes[0]["center"][0])
         guess = (eyes[0]["center"][1] + eyes[1]["center"][1]) / 2 + max(1.1 * apart, 0.16 * H)
         low, high = guess - 0.07 * H, guess + 0.07 * H
+    elif face_box:
+        guess = face_box[3] + 0.03 * H
+        low, high = guess, guess                          # the chin is there, whatever the outline does
     else:
         narrow = np.nonzero(core_smooth[top:y0 + int(0.7 * H)] < 0.68 * core_smooth[top])[0]
         guess = top + narrow[0] + 0.03 * H if narrow.size else y0 + 0.56 * H
@@ -391,6 +429,15 @@ def propose(rgba, view="front", facing=None):
     filled = core_ext[above] > 0
     head_a = float(core_left[above][filled].min()) if filled.any() else cx - half
     head_b = float(core_right[above][filled].max()) if filled.any() else cx + half
+    if face_box:                                         # hair sits on top; plates and capes sit beside
+        fx0, fy0, fx1, fy1 = face_box
+        crown = slice(y0, max(y0 + 1, int(fy0 + 0.25 * (fy1 - fy0))))
+        top_filled = core_ext[crown] > 0
+        reach_a, reach_b = fx0 - 0.2 * (fx1 - fx0), fx1 + 0.2 * (fx1 - fx0)
+        if top_filled.any():
+            reach_a = min(reach_a, float(core_left[crown][top_filled].min()))
+            reach_b = max(reach_b, float(core_right[crown][top_filled].max()))
+        head_a, head_b = max(head_a, reach_a), min(head_b, reach_b)
     if eyes:                                             # shoulder plates and hair may reach far out
         middle = (eyes[0]["center"][0] + eyes[1]["center"][0]) / 2
         spread = max(3.0 * apart, 0.22 * H)

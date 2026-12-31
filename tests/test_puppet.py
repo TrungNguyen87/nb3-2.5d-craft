@@ -964,6 +964,33 @@ class MendedPuppet(unittest.TestCase):
 
 # ------------------------------------------------------------------ faults once found: files and messages
 
+def armoured(glints=False):
+    """A small-headed figure in bright armour with no eyes on its face, but two dark gaps in the plates,
+    or two tiny glints in two crevices."""
+    s = 4
+    big = Image.new("RGBA", (WIDTH * s, HEIGHT * s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(big)
+    ink, skin, plate = (60, 56, 60, 255), (240, 196, 160, 255), (202, 206, 216, 255)
+
+    def oval(cx, cy, rx, ry, fill, edge=ink):
+        draw.ellipse([(cx - rx) * s, (cy - ry) * s, (cx + rx) * s, (cy + ry) * s], fill, edge, 2 * s)
+
+    for x in (148, 192):
+        draw.rectangle([(x - 16) * s, 290 * s, (x + 16) * s, 340 * s], plate, ink, 2 * s)      # legs
+        oval(x, 345, 20, 10, (110, 70, 45, 255))
+    draw.rectangle([118 * s, 126 * s, 222 * s, 296 * s], plate, ink, 2 * s)                     # armour
+    oval(170, 90, 40, 40, skin)                                                                 # head
+    for x in (150, 190):
+        if glints:
+            oval(x, 180, 7, 7, ink, None)
+            oval(x, 180, 2.5, 2.5, (255, 255, 255, 255), None)
+        else:
+            oval(x, 180, 6, 6, ink, None)
+    art = np.asarray(big.resize((WIDTH, HEIGHT), Image.BOX), np.float32)
+    alpha = art[..., 3:] / 255.0
+    return np.clip(art[..., :3] * alpha + 255.0 * (1 - alpha) + 0.5, 0, 255).astype(np.uint8)
+
+
 class MendedRig(unittest.TestCase):
     """The first guess at a rig: where the head and eyes are, and whether there is a hat."""
 
@@ -984,6 +1011,12 @@ class MendedRig(unittest.TestCase):
         self.assertEqual(len(rig["eyes"]), 2)
         for eye, (x, y) in zip(rig["eyes"], EYES):
             self.assertLess(np.hypot(eye["center"][0] - x, eye["center"][1] - y), 4, rig["eyes"])
+
+    def test_gaps_and_glints_in_armour_are_not_eyes(self):
+        for glints in (False, True):
+            rig, parts = self.guess(armoured(glints))
+            self.assertEqual(rig["eyes"], [], "taken for eyes: " + ("glints" if glints else "gaps"))
+            self.assertLess(parts["head"]["pivot"][1], 160, "the neck is under the face, not in the armour")
 
     def test_a_real_brim_is_a_hat_and_the_face_stays_with_the_head(self):
         rig, parts = self.guess(paint(stick=False)[0])
