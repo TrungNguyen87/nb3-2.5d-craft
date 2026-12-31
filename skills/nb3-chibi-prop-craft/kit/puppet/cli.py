@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 from . import export, matte, motion, rig as rigs
@@ -77,6 +77,24 @@ def on_dark_and_checker(figure):
     return Image.fromarray(np.concatenate([light, dark], axis=1 if h >= w else 0))
 
 
+def patch_sheet(rgb, points, across=4, side=240):
+    """The picture close up around each point, each labelled with the option that would clear it."""
+    rows = (len(points) + across - 1) // across
+    sheet = Image.new("RGB", (across * (side + 8), rows * (side + 28)), (38, 44, 66))
+    draw = ImageDraw.Draw(sheet)
+    painting = Image.fromarray(np.clip(rgb + 0.5, 0, 255).astype(np.uint8), "RGB")
+    for i, (x, y) in enumerate(points):
+        left, top = (i % across) * (side + 8), (i // across) * (side + 28)
+        close = painting.crop((x - 30, y - 30, x + 30, y + 30)).resize((side, side), Image.BICUBIC)
+        sheet.paste(close, (left, top))
+        mid = side // 2
+        for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):          # ticks that leave the spot itself bare
+            draw.line((left + mid + 10 * ox, top + mid + 10 * oy, left + mid + 24 * ox, top + mid + 24 * oy),
+                      fill=(0, 90, 255), width=3)
+        draw.text((left + 6, top + side + 8), f"--open {x},{y}", fill=(255, 255, 255))
+    return sheet
+
+
 # ------------------------------------------------------------------ commands
 
 def run_cutout(args):
@@ -84,7 +102,7 @@ def run_cutout(args):
     out = Path(args.out or Path(args.picture).with_suffix("").name + "_cutout")
     out.mkdir(parents=True, exist_ok=True)
     Image.fromarray(picture["figure"], "RGBA").save(out / "figure.png")
-    for stale in ("shadow.png", "backdrop.png"):
+    for stale in ("shadow.png", "backdrop.png", "patches.png"):
         (out / stale).unlink(missing_ok=True)
     if picture["shadow"][..., 3].any():
         Image.fromarray(picture["shadow"], "RGBA").save(out / "shadow.png")
@@ -94,7 +112,26 @@ def run_cutout(args):
     (out / "report.json").write_text(json.dumps(picture["report"], indent=1) + "\n", encoding="utf-8")
     print(json.dumps(picture["report"], indent=1))
     print(f"wrote {out}/figure.png. LOOK at {out}/preview.png: nothing missing, no backdrop left in gaps.")
+    if picture["backdrop"] is not None:
+        say_leftovers(args, picture, out)
     return 0
+
+
+def say_leftovers(args, picture, out, most=16):
+    """Point at backdrop colour that may be left inside the figure."""
+    rgb = matte.load_rgba(args.picture)[0]
+    keyed, points = matte.leftovers(rgb, picture["backdrop"], picture["figure"],
+                                    picture["report"]["backdrop_noise"])
+    if not points:
+        return
+    more = f" (and {len(points) - most} smaller)" if len(points) > most else ""
+    options = " ".join(f"--open {x},{y}" for x, y in points[:most])
+    if keyed:
+        print(f"backdrop colour is left inside the figure{more}. To clear it, cut again with: {options}")
+    else:
+        patch_sheet(rgb, points[:most]).save(out / "patches.png")
+        print(f"{len(points)} patch(es) of backdrop colour are inside the figure. LOOK at {out}/patches.png: "
+              f"for each one that is a gap, not paint, cut again with its --open{more}.")
 
 
 def run_rig(args):

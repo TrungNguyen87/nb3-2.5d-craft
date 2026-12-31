@@ -162,23 +162,7 @@ Use the colour the first command printed. **Open `town/raw/walkway_cut/preview.p
 | pale paint gone | `--keep X,Y` on the missing paint |
 | the floor shadows gone | they are in `shadow.png` beside `figure.png`: make it a layer of its own, just before this one, with the same `depth`, `x` and `y` |
 
-Small closed gaps (under eaves, between rails, stems and branches) can stay magenta in any layer. This prints an `--open` for every patch of backdrop still inside a cut; here for the town. Run it for each layer you cut, add what it prints to that cut command and run the cut again:
-
-```bash
-python3 - town/raw/town_wide.png town/raw/town_cut/figure.png <<'EOF'
-import sys
-import numpy as np
-from PIL import Image
-from scipy import ndimage
-raw = np.array(Image.open(sys.argv[1]).convert("RGB")).astype(int)
-cut = np.array(Image.open(sys.argv[2]).convert("RGBA"))
-left, count = ndimage.label((np.abs(raw - raw[2, 2]).max(axis=2) <= 12) & (cut[..., 3] > 200))
-for i in range(1, count + 1):
-    ys, xs = np.nonzero(left == i)
-    if xs.size >= 8:
-        print(f"--open {xs[xs.size // 2]},{ys[xs.size // 2]}", end=" ")
-EOF
-```
+Small closed gaps (under eaves, between rails, stems and branches) can stay magenta in any layer. After a cut, `cutout` prints an `--open` for every patch of backdrop colour still inside it. Add what it prints to that cut command and run the cut again.
 
 Put `figure.png` of the cut folder in `town/` under the layer's name. For the walkway, also trim the empty rows above it, so that the starter's `"y": 400` fits. The trimmed picture must be 140 px tall or more, or a gap shows under the planks:
 

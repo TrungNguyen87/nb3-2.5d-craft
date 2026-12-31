@@ -12,6 +12,7 @@ import dataclasses
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -958,6 +959,32 @@ class MendedCommands(unittest.TestCase):
                 rigs.load(path)
         path.write_bytes(b"\xef\xbb\xbf" + json.dumps(chibi_rig()).encode())
         self.assertEqual(rigs.load(path)["size"], [WIDTH, HEIGHT])
+
+    def test_backdrop_left_inside_a_cut_is_pointed_out(self):
+        for name, colour in (("white", (255, 255, 255)), ("magenta", (255, 0, 255))):
+            with self.subTest(backdrop=name):
+                picture = np.full((200, 200, 3), colour, np.uint8)
+                picture[30:170, 40:160] = (60, 40, 30)
+                picture[60:80, 60:90] = colour                      # a gap walled in by dark paint
+                Image.fromarray(picture).save(self.folder / f"{name}.png")
+                out, said = self.folder / f"{name}_cut", io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    cli.main(["cutout", str(self.folder / f"{name}.png"), "-o", str(out)])
+                point = re.search(r"--open (\d+),(\d+)", said.getvalue())
+                if name == "white":                                 # someone has to look: a picture of each
+                    self.assertTrue((out / "patches.png").exists(), said.getvalue())
+                    cut = matte.separate(picture)
+                    found = matte.leftovers(picture.astype(np.float32), cut["backdrop"], cut["figure"], 0.0)
+                    self.assertEqual((found[0], len(found[1])), (False, 1))
+                    x, y = found[1][0]
+                else:                                               # nothing else looks like the key colour
+                    self.assertIsNotNone(point, said.getvalue())
+                    self.assertFalse((out / "patches.png").exists())
+                    x, y = int(point[1]), int(point[2])
+                self.assertTrue(60 <= x < 90 and 60 <= y < 80, (x, y))
+                with contextlib.redirect_stdout(said):
+                    cli.main(["cutout", str(self.folder / f"{name}.png"), "-o", str(out), "--open", f"{x},{y}"])
+                self.assertFalse((out / "patches.png").exists())        # cleared, so nothing left to say
 
     def test_a_cut_folder_refuses_the_cutting_options(self):
         Image.fromarray(CUT["figure"]).save(self.folder / "figure.png")

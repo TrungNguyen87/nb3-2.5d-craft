@@ -808,3 +808,33 @@ def halo_check(rgba, bg_hex):
         return 0.0
     near = np.abs(rgba[..., :3].astype(np.float32) - bg).max(axis=2) < 60
     return float((edge & near).sum()) / float(edge.sum())
+
+
+def leftovers(rgb, field, figure, noise):
+    """Backdrop colour still opaque inside a cut and walled in by contrast: gaps the cut may have taken
+    for paint. Returns (keyed, [(x, y), ...]), largest first, each point as deep in its patch as it can be.
+
+    On a magenta or green backdrop (keyed) nothing but a gap looks like that. On white or grey a highlight
+    or an eye white measures the same, so someone has to look.
+    """
+    h, w = rgb.shape[:2]
+    away = np.abs(rgb - field).max(axis=2)
+    keyed = float(np.ptp(field.reshape(-1, 3).mean(axis=0))) > 80
+    near = 12.0 if keyed else 2.5 * min(max(noise + 2.0, 4.0), 14.0)
+    labels, count = ndimage.label((away <= near) & (figure[..., 3] > 200))
+    sizes, boxes = np.bincount(labels.ravel()), ndimage.find_objects(labels)
+    least = 8 if keyed else max(24, 4e-5 * h * w)
+    found = []
+    for i in range(1, count + 1):
+        if sizes[i] < least:
+            continue
+        box = tuple(slice(max(0, s.start - 6), s.stop + 6) for s in boxes[i - 1])
+        patch = labels[box] == i
+        if not keyed:
+            ring = ndimage.binary_dilation(patch, iterations=4) & ~ndimage.binary_dilation(patch)
+            if not (ring.any() and np.median(away[box][ring]) > 30.0):
+                continue
+        depth = ndimage.distance_transform_edt(np.pad(patch, 1))[1:-1, 1:-1]
+        y, x = np.unravel_index(np.argmax(depth), depth.shape)
+        found.append((int(sizes[i]), int(x + box[1].start), int(y + box[0].start)))
+    return keyed, [(x, y) for _, x, y in sorted(found, reverse=True)]
