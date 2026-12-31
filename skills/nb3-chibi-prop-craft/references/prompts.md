@@ -55,11 +55,12 @@ Aspect 3:2 or 4:3, 2K.
 Image 1 is the STYLE MASTER. In exactly the same art style, lighting and surface finish,
 paint <number> separate game props: <list, in reading order>. Arrange them in <rows> x
 <columns> with wide empty gaps: no prop may touch or overlap another or the frame. Each
-stands upright on its own small soft contact shadow. Perfectly flat <pure white #FFFFFF |
-magenta #FF00FF> background. No text, no labels, no characters.
+stands upright on its own small soft contact shadow. Flames and glowing parts keep crisp
+edges, with no halo on the background. Perfectly flat <pure white #FFFFFF | magenta #FF00FF |
+green #00FF00> background. No text, no labels, no people.
 ```
 
-Use magenta when a prop is white, pale or silver.
+Use magenta when a prop is white, pale or silver, and green when one is that pale and another pink or purple. A small pet listed as a prop is fine.
 
 ## 4. Paper doll: one body, many items
 
@@ -67,12 +68,24 @@ First the body (prompt 1) in plain, close-fitting clothes with bare head and emp
 Then each item on its own, with `Image 2` = the approved body.
 
 ```text
-Image 1 is the STYLE MASTER. Image 2 is the body that will wear the item. Paint ONLY a
-<hat | cape | staff | shield | backpack> that fits this body, seen from the same camera
-angle and at the same scale as on Image 2, in exactly the same art style and lighting.
+Image 1 is the STYLE MASTER. Image 2 is the body that will wear the item. Paint ONLY
+<a hat | hair | glasses | a shirt | a dress | trousers | a pair of boots | a pair of gloves |
+a cape | a staff | a sword | a shield | a backpack> that fits this body, seen from the same
+camera angle and at the same scale as on Image 2, in exactly the same art style and lighting.
+<the line for its kind, below>
 The item alone, centred, on a perfectly flat <pure white #FFFFFF | contrasting> background.
 No body, no head, no hands, no shadow, no text.
 ```
+
+| Item | Line for its kind |
+|---|---|
+| hat, hair | `Leave out whatever the head would hide: no back brim or back hair seen through the front.` |
+| shirt, dress, trousers | `Front view, sleeves at the angle of the body's arms, big enough to cover the plain clothes.` |
+| boots, gloves | `The two as far apart as the feet or fists are on Image 2.` |
+| staff, sword | `The whole length, upright or at the angle of the fist.` |
+| cape | `Spread out, wider than the body.` |
+
+Image 1 and Image 2 may be the same file when the body painting is the only picture there is.
 
 ## 5. A scene in layers
 

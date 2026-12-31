@@ -65,6 +65,20 @@ python3 $S/scripts/chibi.py wardrobe render $S/samples/wardrobe/wardrobe.json --
 
 Watch `anim/wizard/idle.webp` and `walk.webp`. The `.png` and `.json` beside them are sprite sheets for a game.
 
+**Your own looks from the sample.** Copy it, and add an outfit to `"outfits"` at the end of its `wardrobe.json`:
+
+```bash
+cp -r $S/samples/wardrobe doll
+```
+
+```bash
+python3 $S/scripts/chibi.py wardrobe render doll/wardrobe.json --outfit explorer --clips idle,walk -o doll/anim
+```
+
+Here `"explorer": ["cape", "hat_straw", "staff"]`. `--items cape,hat_straw` tries a set without naming it.
+
+**An item on another body:** copy its PNG, and its entry under `"items"`, into that body's `wardrobe.json`, then `place` it: `at`, `width` and `grip` are pixels of the body it is on.
+
 ## Which way?
 
 | You have | Do |
