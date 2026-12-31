@@ -274,7 +274,8 @@ def run_check(args):
     picture, rig, pup = open_puppet(args)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    report = {"cutout": picture["report"], "clips": {}}
+    report = {"picture": str(args.picture), "cutout": picture["report"], "clips": {}}
+    (out / "holes.png").unlink(missing_ok=True)             # an earlier figure's, it would be read as this one's
     problems = []
     figure, rest = picture["figure"].astype(int), pup.rest().astype(int)
     faint = matte.ALPHA_FLOOR * 255                          # this faint and less is cleared on purpose

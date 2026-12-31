@@ -38,6 +38,7 @@ The folder's rig is `cut/hero/rig.json`; cutting again keeps it. If you made the
 |---|---|---|
 | eyes never shut | no eyes in the rig | add `eyes` ([rigging](rigging.md#the-fields)) |
 | the face slides or tilts apart from the head | the face is inside the `hat` part | move the hat's edge up to the brim; give the head the face |
+| armour, a boot or another hard part bends like rubber | it is bent along with the rest of the picture | give that part `"cut": true`: it moves as one piece |
 | a hole or smear where a held thing was | it covered the body | trace it more tightly, or remove the `item` part so it bends with its arm. `check` names the place and writes `check/holes.png` |
 | a weapon breaks in two, a hand leaves the hilt | two hands on one thing | remove the arm parts, or put arms and weapon in one part |
 | a wave hardly shows | the rig gives the arm a small `swing` or `"cut": false`, or both hands hold something | take the key out, so the arm is lifted for the wave; put the thing in one hand only |

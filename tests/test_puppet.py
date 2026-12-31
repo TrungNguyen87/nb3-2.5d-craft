@@ -438,10 +438,14 @@ class Commands(unittest.TestCase):
             self.assertGreater((out / name).stat().st_size, 0, name)
 
     def test_check_finds_nothing_wrong_with_the_hand_rig(self):
+        Path("hand check").mkdir(exist_ok=True)
+        Path("hand check/holes.png").write_bytes(b"left by an earlier check of another figure")
         self.run_command("check", self.NAME, "--rig", "hand.json", "--clips", "walk,hop,cast",
                          "-o", "hand check", "--strict")
         report = json.loads(Path("hand check/check.json").read_text(encoding="utf-8"))
         self.assertEqual((report["problems"], report["rest_max_difference"]), ([], 0))
+        self.assertFalse(Path("hand check/holes.png").exists())
+        self.assertEqual(report["picture"], self.NAME)
 
     def test_open_and_keep_correct_the_cut(self):
         picture = PICTURE.copy()

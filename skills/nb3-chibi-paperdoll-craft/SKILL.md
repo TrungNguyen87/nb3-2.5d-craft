@@ -182,7 +182,7 @@ Look at both: all outfits side by side, standing and walking. Then render what t
 python3 $S/scripts/chibi.py wardrobe render doll/wardrobe.json --clips idle,walk,wave -o doll/anim
 ```
 
-`doll/anim/<outfit>/` holds one WebP and one sprite sheet per clip. `--format gif,mp4,apng,frames` and `--background none` work as in [motion](references/motion.md#rendering). The clips: `python3 $S/scripts/chibi.py clips`.
+`doll/anim/<outfit>/` holds one WebP and one sprite sheet per clip; three outfits with three clips come to about 100 MB, so add `--scale 0.5` unless they need full size. `--format gif,mp4,apng,frames` and `--background none` work as in [motion](references/motion.md#rendering). The clips: `python3 $S/scripts/chibi.py clips`.
 
 ## An outfit as a 3D figure
 

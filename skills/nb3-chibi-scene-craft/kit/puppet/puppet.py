@@ -109,7 +109,7 @@ def _backing(picture, limb, stays, pivot, height):
     hidden |= solid[box] & ndimage.binary_dilation(stays[box], iterations=3)   # lapped, or a hairline shows
     deep = ndimage.binary_erosion(solid[box], iterations=max(2, int(round(0.01 * height))))
     known = deep if deep.any() else solid[box]                # the rim is no sample, nor is the body's paint
-    colour = 0.8 * effects.inpaint(picture[box][..., :3].astype(np.float32), ~known)     # and it is shaded
+    colour = 0.6 * effects.inpaint(picture[box][..., :3].astype(np.float32), ~known)     # in shadow: a joint
     paint, outline = np.zeros_like(picture), np.zeros_like(picture)
     paint[box][hidden] = np.concatenate([np.clip(colour[hidden] + 0.5, 0, 255),
                                          np.full((int(hidden.sum()), 1), 255.0)], axis=1).astype(np.uint8)

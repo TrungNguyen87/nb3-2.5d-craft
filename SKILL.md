@@ -147,7 +147,7 @@ Each has a fix in [troubleshooting](references/troubleshooting.md). Fix the rig 
 
 | For | Give |
 |---|---|
-| a chat or a web page | `anim/<clip>.webp`; `--scale 0.5` makes it much smaller |
+| a chat or a web page | `anim/<clip>.webp`, on the painting's backdrop. `--background none` makes it see-through, `--scale 0.5` much smaller |
 | a video | `--format mp4` (needs ffmpeg) |
 | a game | `anim/<clip>.png` and `anim/<clip>.json` |
 | later changes | keep the work folder: their picture and `cut/hero/` with the rig |
