@@ -71,6 +71,17 @@ def _closed_round(mask, radius):
     return np.clip((soft - 0.5) * 2.0 + 0.5, 0, 1)[pad:-pad, pad:-pad]
 
 
+def _slivers(mask, alpha, pivot, height):
+    """Thin scraps of a limb's cut near its joint: a crease or an outline of the body that the trace
+    grazed. They stay with the body, or they stick out like fins when the limb turns."""
+    r = max(2, int(round(0.009 * height)))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    solid = mask & (alpha > 128)
+    opened = ndimage.binary_opening(np.pad(solid, r), structure=(xx * xx + yy * yy) <= r * r)[r:-r, r:-r]
+    gy, gx = np.ogrid[:mask.shape[0], :mask.shape[1]]
+    return solid & ~opened & (np.hypot(gx - pivot[0], gy - pivot[1]) < 0.14 * height)
+
+
 def _rim(mask, alpha, margin):
     """The soft edge of an item that its outline ran just inside: it goes with the item."""
     soft = (alpha > 0) & (alpha < 250) & ~mask
@@ -309,6 +320,10 @@ class Puppet:
             mask |= _stranded(inked, mask, margin)
             mask &= ~_returned(mask, inked)
             mask |= _rim(mask, base[..., 3], margin)
+            if part["role"] in ("arm", "foot"):
+                grazed = _slivers(mask, base[..., 3], part["pivot"], self.H)
+                beside = ndimage.binary_dilation(inked & ~mask, iterations=2)       # no crumbs in mid air
+                mask &= ~ndimage.binary_propagation(grazed & beside, mask=grazed)
             layer = np.where(mask[..., None], base, 0).astype(np.uint8)
             stays = (base[..., 3] >= 250) & ~mask
             reach = max(3, int(0.035 * self.H))
@@ -326,6 +341,8 @@ class Puppet:
             yy, xx = np.ogrid[:base.shape[0], :base.shape[1]]
             lap = mask & ndimage.binary_dilation(stays, iterations=2) & (base[..., 3] >= 250) & ~fringe \
                 & (np.hypot(xx - gx, yy - gy) < 0.12 * self.H) & (part["z"] >= 0)
+            if part["role"] in ("arm", "foot"):
+                lap &= cover > 0.9                  # a turned limb would leave the overlap standing as a thread
             kept = base[lap].copy()
             base[mask] = 0
             base[behind] = np.concatenate([np.clip(colour[behind] + 0.5, 0, 255),
@@ -349,6 +366,12 @@ class Puppet:
         reach = np.clip(reach, 0.015 * self.H, 0.07 * self.H)
         yy, xx = np.mgrid[:layer.shape[0], :layer.shape[1]]
         share = np.clip((reach - np.hypot(xx - px, yy - py)) / 2.0 + 0.5, 0, 1)
+        # on the body only: a round that hangs out past it would be a knob or a flap on the shoulder
+        x0, y0 = int(corner[0]), int(corner[1])
+        body = np.zeros(share.shape, bool)
+        under = self.base[y0:y0 + layer.shape[0], x0:x0 + layer.shape[1], 3] >= 250
+        body[:under.shape[0], :under.shape[1]] = under
+        share *= body
         cap = layer.copy()                              # only over solid paint of its own, so at rest it
         cap[..., 3] = np.where(layer[..., 3] == 255, np.round(255 * share), 0)       # repeats what is under
         return cap
