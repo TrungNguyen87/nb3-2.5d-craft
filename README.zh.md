@@ -235,9 +235,11 @@ python3 nb3-2.5d-craft/scripts/chibi.py sheets animate try/props --clips bounce,
 - 每张抠图、示意图和动画都要自己看一遍。`check` 只会数像素。
 - 没检查的地方要说出来。
 
-## 从哪里来
+## 作者与致谢
 
-这个仓库是从 [cayden970207](https://github.com/cayden970207) 的像素画技能改过来的。像素画版本仍在原项目 [nb3-pixel-craft](https://github.com/cayden970207/nb3-pixel-craft) 里，MIT 授权。想做像素风请去那里，并向原作者致谢。
+这个版本（让手绘 3D Q 版画动起来）由 **Trung Nguyen**（[TrungNguyen87](https://github.com/TrungNguyen87)）制作。
+
+它起步于 **Cayden Tan**（[cayden970207](https://github.com/cayden970207)）的 [nb3-pixel-craft](https://github.com/cayden970207/nb3-pixel-craft)：四个让像素画动起来的技能，MIT 授权。“四个技能、让画动起来而不重画”的想法和整体结构是 Cayden 的成果。谢谢。做像素风请用原项目。
 
 ## 测试
 

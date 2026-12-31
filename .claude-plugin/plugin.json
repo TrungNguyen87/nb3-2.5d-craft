@@ -1,9 +1,9 @@
 {
   "name": "nb3-chibi-character-craft",
-  "description": "Skills for AI agents that make painted 3D chibi art move without repainting it: characters and 3D figures, plus three sister skills for walkable 2.5D scenes, props and paper-doll outfits. 让Q版立绘动起来：角色、3D手办、2.5D场景、道具、纸娃娃，一次装齐。",
+  "description": "Skills for AI agents that make painted 3D chibi art move without repainting it: characters and 3D figures, plus three sister skills for walkable 2.5D scenes, props and paper-doll outfits. 让Q版立绘动起来：角色、3D手办、2.5D场景、道具、纸娃娃，一次装齐。 Based on nb3-pixel-craft by Cayden Tan.",
   "author": {
-    "name": "cayden970207",
-    "url": "https://github.com/cayden970207"
+    "name": "Trung Nguyen",
+    "url": "https://github.com/TrungNguyen87"
   },
   "homepage": "https://github.com/TrungNguyen87/nb3-2.5d-craft",
   "repository": "https://github.com/TrungNguyen87/nb3-2.5d-craft",

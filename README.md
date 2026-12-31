@@ -235,9 +235,11 @@ The kit is free and runs on your computer. Cutting, rigging, animating, 3D, scen
 - Look at every cut-out, overlay and animation yourself. `check` counts pixels only.
 - Say what you did not check.
 
-## Where this came from
+## Authors and credit
 
-This repository started from the pixel-art skills of [cayden970207](https://github.com/cayden970207). Those live on in the original project, [nb3-pixel-craft](https://github.com/cayden970207/nb3-pixel-craft), under the MIT license. Go there for pixel art, and thank you.
+This version, which animates painted 3D chibi art, is by **Trung Nguyen** ([TrungNguyen87](https://github.com/TrungNguyen87)).
+
+It started from [nb3-pixel-craft](https://github.com/cayden970207/nb3-pixel-craft) by **Cayden Tan** ([cayden970207](https://github.com/cayden970207)): four skills that animate pixel art, under the MIT license. The idea of four skills that move a picture without repainting it, and the way they are put together, are Cayden's work. Thank you. For pixel art, use the original.
 
 ## Tests
 

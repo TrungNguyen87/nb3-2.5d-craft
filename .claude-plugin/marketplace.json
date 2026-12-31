@@ -1,10 +1,10 @@
 {
   "name": "nb3-chibi-craft",
   "owner": {
-    "name": "cayden970207",
-    "url": "https://github.com/cayden970207"
+    "name": "Trung Nguyen",
+    "url": "https://github.com/TrungNguyen87"
   },
-  "description": "Skills for AI agents that make painted 3D chibi art move without repainting it: characters and 3D figures, walkable 2.5D scenes, props and paper-doll outfits. Take all four or one.",
+  "description": "Skills for AI agents that make painted 3D chibi art move without repainting it: characters and 3D figures, walkable 2.5D scenes, props and paper-doll outfits. Take all four or one. Based on nb3-pixel-craft by Cayden Tan.",
   "plugins": [
     {
       "name": "nb3-chibi-character-craft",
