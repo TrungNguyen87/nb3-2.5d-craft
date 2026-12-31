@@ -403,11 +403,21 @@ def add_glow(canvas, center, radius, colour, strength, spill=1.0):
     tint = tint + (1.0 - tint) * 0.25
     area = canvas[y0:y1, x0:x1]
     a = area[..., 3].copy()
+    paint = area[..., :3] / np.maximum(a, 1e-6)[..., None]
+    # what is bright swells, in its own hue more than in the light's; dark paint in front
+    # of the light (a cage, a setting) stays dark, or the glow would bleach it
+    lum = paint @ np.array([0.299, 0.587, 0.114], np.float32)
+    middle = (d < 0.3) & (a > 0.5)
+    bright = max(float(np.percentile(lum[middle], 95)) if middle.sum() > 8 else 1.0, 0.25)
+    own = np.clip((lum / bright - 0.45) / 0.45, 0, 1)
+    own = np.maximum(own * own * (3.0 - 2.0 * own), 0.25 * min(spill, 1.0))
+    hue = paint / np.maximum(paint.max(axis=2), 0.05)[..., None]
+    boost = np.clip(0.7 * light * own, 0, 1)[..., None]
+    paint = paint + boost * np.clip(0.55 * hue + 0.45 * tint - paint, 0, 1)
+    paint += np.clip(0.45 * light * own * own, 0, 1)[..., None] * tint * np.clip(1.0 - paint, 0, 1)
     halo = 0.55 * spill * light * (1.0 - a)
-    area[..., :3] += tint * halo[..., None]
+    area[..., :3] = paint * a[..., None] + tint * halo[..., None]
     area[..., 3] = a + halo
-    add = np.clip(0.55 * light, 0, 1)[..., None] * (a > 0)[..., None]
-    area[..., :3] += tint * add * np.clip(area[..., 3:4] - area[..., :3], 0, 1)
 
 
 def open_shadow(layer, figure_alpha, margin=2):
