@@ -661,7 +661,8 @@ def turntable(path, model, degrees=35.0, backdrop="#ffffff", shadow=None, side=6
     drawn = []
     for i in range(frames):
         yaw = 360.0 * i / frames if full else degrees * math.sin(2 * math.pi * i / frames)
-        floor = None if shadow is None else shadow[abs(math.sin(math.radians(yaw))) > 0.01]
+        a = math.radians(yaw)                                   # the back is turned too, though sin is 0
+        floor = None if shadow is None else shadow[abs(math.sin(a)) > 0.01 or math.cos(a) < 0]
         rgb = render(model, yaw, 0.0, scale, frame, backdrop, floor)
         drawn.append(np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)]))
     export.save_webp(path, Animation("turntable", drawn, fps, True, (0, 0), (frame[0], frame[1]), scale),

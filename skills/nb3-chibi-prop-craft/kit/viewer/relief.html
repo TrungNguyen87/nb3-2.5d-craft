@@ -269,8 +269,8 @@
       var r = SCENE.shadow.rect, narrow = 1 - 0.22 * Math.abs(sa), mid = SCENE.anchor[0];
       gl.uniform4f(flat.u.rect, mid + (r[0] - mid) * narrow, r[1], mid + (r[2] - mid) * narrow, r[3]);
       gl.uniform4f(flat.u.window, 1, 1, 0, 0);
-      // head-on the painted shadow; once the figure moves, the one without its footprint
-      var moved = Math.abs(sa) > 0.01 || Math.abs(sb) > 0.01 || rise > 0.02;
+      // head-on the painted shadow; once the figure moves or turns its back, the one without its footprint
+      var moved = Math.abs(sa) > 0.01 || ca < 0 || Math.abs(sb) > 0.01 || rise > 0.02;
       gl.bindTexture(gl.TEXTURE_2D, moved ? parts.turned : parts.shadow);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

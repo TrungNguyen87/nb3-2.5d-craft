@@ -2,11 +2,14 @@
 import contextlib
 import io
 import json
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -14,7 +17,7 @@ from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'kit'))
 
-from puppet import cli, matte, relief
+from puppet import cli, export, matte, relief
 from puppet.files import load_picture, load_rig
 
 INK = (60, 40, 40)
@@ -28,6 +31,22 @@ RIG = {"size": [240, 300], "anchor": [120, 280], "height": 232,
                   "polygon": [[62, 46], [178, 46], [178, 162], [62, 162]]},
                  {"name": "staff", "role": "item", "pivot": [72, 214],
                   "polygon": [[28, 52], [62, 52], [90, 264], [68, 268]]}]}
+
+
+# open a page in headless Chromium and take a picture of it: node -e SHOOT url out.png width height
+SHOOT = """
+const { chromium } = require('playwright');
+(async () => {
+  const [url, out, width, height] = process.argv.slice(1);
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader',
+                                                 '--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: +width, height: +height } });
+  await page.goto(url);
+  await page.waitForFunction('window.reliefReady');
+  await page.screenshot({ path: out });
+  await browser.close();
+})().catch(error => { console.error(error); process.exit(1); });
+"""
 
 
 def paint(path):
@@ -164,6 +183,38 @@ class ReliefTest(unittest.TestCase):
         for outside in ('http://', 'https://', '<link', '<script src', '@import', '__TITLE__', '__SCENE__',
                         '__MODEL__', '__COLOUR__'):
             self.assertNotIn(outside, text)
+
+    def test_only_head_on_shows_the_painted_floor_shadow(self):
+        """It has holes where the figure stood: every turned view, the back too, takes the filled one."""
+        w, h = self.model.size
+        painted, filled = (np.full((h, w, 4), c, np.uint8) for c in ((255, 0, 0, 255), (0, 0, 255, 255)))
+        spins = []
+        with mock.patch.object(export, 'save_webp', lambda path, animation, **_: spins.append(animation)):
+            relief.turntable(self.dir / 'round.webp', self.model, 360, shadow=(painted, filled), frames=4)
+        for frame, yaw in zip(spins[0].frames, (0, 90, 180, 270)):
+            r, g, b = (frame[..., i].astype(int) for i in range(3))
+            red, blue = (r > 200) & (g < 60) & (b < 60), (b > 200) & (r < 60) & (g < 60)
+            self.assertEqual((bool(red.any()), bool(blue.any())), (yaw == 0, yaw != 0), yaw)
+
+    def test_the_viewer_has_no_hole_in_the_floor_from_behind(self):
+        node = shutil.which('node')
+        there = "require('fs').accessSync(require('playwright').chromium.executablePath())"
+        if not node or subprocess.run([node, '-e', there], capture_output=True).returncode:
+            self.skipTest('no node with playwright and Chromium')
+        floor = np.zeros_like(self.picture['figure'])
+        floor[self.picture['figure'][..., 3] <= 8] = (255, 0, 0, 255)     # red, with a hole where it stood
+        page, shot = self.dir / 'floor.html', self.dir / 'floor.png'
+        relief.write_viewer(page, self.model, self.picture['backdrop'], floor)
+        w, h = self.model.size
+        address = page.as_uri() + '#idle=0&spin=1&yaw=180&ui=0&fit=picture'
+        done = subprocess.run([node, '-e', SHOOT, address, str(shot), str(w), str(h)],
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with Image.open(shot) as screen:
+            seen = np.asarray(screen.convert('RGB'))
+        self.assertEqual(seen.shape[:2], (h, w))
+        self.assertGreater(int(((seen[..., 0] > 200) & (seen[..., 1] < 60)).sum()), 0.5 * w * h)
+        self.assertLess(int((seen.min(axis=2) > 240).sum()), 20)        # no white patch beside the feet
 
     def test_command_writes_everything(self):
         out = self.dir / 'out'

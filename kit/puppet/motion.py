@@ -80,6 +80,7 @@ class Pose:
         self.rig = rig
         self.parts = {p["name"]: Move() for p in rig["parts"]}
         self.root = Move()
+        self.about_middle = False  # turn the root about the picture's middle, not the anchor
         self.eyes = 1.0            # 1 open, 0 shut
         self.mood = "blink"        # shape of a shut eye: "blink" or "happy"
         self.eye_scale = 1.0
@@ -352,6 +353,7 @@ def bounce(pose, t):
 def spin(pose, t):
     """A coin or pickup turning on the spot."""
     c = math.cos(TAU * t)
+    pose.about_middle = True       # the anchor is where it stands, which can be well off to one side
     pose.root.add(sx=math.copysign(max(0.07, abs(c)), c), dy=-0.04 * hump(2 * t))
     pose.lift = 0.04 * hump(2 * t)
     pose.glow = 0.7 * hump(2 * t)

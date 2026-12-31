@@ -147,6 +147,8 @@ class Puppet:
         self.swing = self._arm_swing()
         self.spark = self._spark_spot()
         loose, self.sprites = effects.split_sparkles(self.figure, self.rig)
+        across = np.nonzero(loose[..., 3] > 128)[1]            # its solid paint, left to right
+        self.middle = (across.min() + across.max() + 1) / 2.0 if across.size else self.rig["anchor"][0]
         self.base, layers = self._cut_layers(loose)
         self.cut = self._boxed(layers)
 
@@ -219,6 +221,9 @@ class Puppet:
         layers = []
         wanted = [p for p in self.rig["parts"] if p.get("cut", p["role"] == "item") and p.get("polygon")]
         margin = max(1, int(round(0.006 * self.H)))           # take the item's own outline along
+        # the painting's soft fringe has only backdrop behind it, and laid over itself it turns more solid
+        clear = ndimage.binary_dilation(figure[..., 3] == 0, np.ones((3, 3)), iterations=3)
+        fringe = clear & (figure[..., 3] < 255)
         for part in sorted(wanted, key=lambda p: -p["z"]):
             inked = base[..., 3] > 0
             drawn = effects.polygon_mask(base.shape[:2], part["polygon"]) > 0.5
@@ -232,14 +237,14 @@ class Puppet:
             stays = (base[..., 3] >= 250) & ~mask
             reach = max(3, int(0.035 * self.H))
             inside = ndimage.binary_closing(np.pad(stays, reach), iterations=reach)[reach:-reach, reach:-reach]
-            behind = mask & inside & (base[..., 3] >= 250)
+            behind = mask & inside & (base[..., 3] >= 250) & ~fringe
             if part["z"] < 0:
                 behind[:] = False          # drawn under the body: a fill would hide it at rest
             colour = effects.inpaint(base[..., :3].astype(np.float32), mask, known=stays)
             # at the grip the two layers overlap a little, or a hairline opens between hand and hilt
             gx, gy = part["pivot"]
             yy, xx = np.ogrid[:base.shape[0], :base.shape[1]]
-            lap = mask & ndimage.binary_dilation(stays, iterations=2) & (base[..., 3] >= 250) \
+            lap = mask & ndimage.binary_dilation(stays, iterations=2) & (base[..., 3] >= 250) & ~fringe \
                 & (np.hypot(xx - gx, yy - gy) < 0.12 * self.H) & (part["z"] >= 0)
             kept = base[lap].copy()
             base[mask] = 0
@@ -326,7 +331,8 @@ class Puppet:
 
     def transforms(self, pose):
         """Picture-to-picture matrix of every part for this pose."""
-        root = self._local(self.rig["anchor"], pose.root)
+        ax, ay = self.rig["anchor"]
+        root = self._local((self.middle if pose.about_middle else ax, ay), pose.root)
         chain = {}
 
         def get(name):

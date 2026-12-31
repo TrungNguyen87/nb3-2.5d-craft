@@ -361,26 +361,41 @@ def overlay(rgba, rig, path=None, min_side=1200, crop=None, grid=True):
     base = Image.new("RGBA", (x1 - x0, y1 - y0), (222, 226, 232, 255))
     base.alpha_composite(Image.fromarray(rgba[y0:y1, x0:x1], "RGBA"))
     base = base.resize((int((x1 - x0) * k), int((y1 - y0) * k)), Image.LANCZOS if k < 3 else Image.BICUBIC)
-    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
 
     def at(x, y):
         return ((x - x0) * k, (y - y0) * k)
 
+    # the washes of the parts go on the picture first, each blended: drawn on the layer of the lines, a fill
+    # would replace what is under it, and the parts are traced by reading the grid inside them
+    for i, p in enumerate(rig["parts"]):
+        if p.get("polygon"):
+            wash = Image.new("RGBA", base.size, (0, 0, 0, 0))
+            points, tint = [at(x, y) for x, y in p["polygon"]], COLOURS[i % len(COLOURS)] + (30,)
+            ImageDraw.Draw(wash).polygon(points, fill=tint)
+            base.alpha_composite(wash)
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+
+    numbers = []
     if grid:
         step = next(s for s in (5, 10, 20, 25, 50, 100, 200, 500) if s * k >= 55)
-        for x in range(x0 - x0 % step, x1 + 1, step):
-            d.line([at(x, y0), at(x, y1)], fill=(0, 0, 0, 34))
-            d.text((at(x, y0)[0] + 2, 2), str(x), fill=(0, 0, 0, 255))
-        for y in range(y0 - y0 % step, y1 + 1, step):
-            d.line([at(x0, y), at(x1, y)], fill=(0, 0, 0, 34))
-            d.text((2, at(x0, y)[1] + 2), str(y), fill=(0, 0, 0, 255))
+        dark, light = (0, 0, 0, 34), (255, 255, 255, 50)   # each line is a pair: seen on dark paint and on light
+        for x in range(x0 + -x0 % step, x1 + 1, step):    # from the first line inside: no half numbers
+            u, bottom = at(x, y1)
+            d.line([(u, 0), (u, bottom)], fill=dark)
+            d.line([(u + 1, 0), (u + 1, bottom)], fill=light)
+            numbers.append(((u + 2, 2), str(x)))
+        for y in range(y0 + -y0 % step, y1 + 1, step):
+            right, v = at(x1, y)
+            d.line([(0, v), (right, v)], fill=dark)
+            d.line([(0, v + 1), (right, v + 1)], fill=light)
+            numbers.append(((2, max(v + 2, 14)), str(y)))  # the top one goes under the row of x numbers
 
     for i, p in enumerate(rig["parts"]):
         col = COLOURS[i % len(COLOURS)]
         if p.get("polygon"):
             pts = [at(x, y) for x, y in p["polygon"]]
-            d.polygon(pts, fill=col + (30,), outline=col + (255,))
+            d.polygon(pts, outline=col + (255,))
             d.text((pts[0][0] + 3, pts[0][1] + 3), p["name"], fill=col + (255,))
         px, py = at(*p["pivot"])
         d.ellipse((px - 5, py - 5, px + 5, py + 5), fill=col + (255,), outline=(255, 255, 255, 255))
@@ -397,6 +412,10 @@ def overlay(rgba, rig, path=None, min_side=1200, crop=None, grid=True):
     ax, ay = at(*rig["anchor"])
     d.line((ax - 14, ay, ax + 14, ay), fill=(0, 0, 0, 255), width=3)
     d.line((ax, ay - 14, ax, ay + 4), fill=(0, 0, 0, 255), width=3)
+    for where, text in numbers:                           # last and haloed: read over any paint
+        _, _, right, bottom = d.textbbox(where, text, stroke_width=2)
+        if right <= base.width and bottom <= base.height:    # a number cut by the edge would read wrong
+            d.text(where, text, fill=(0, 0, 0, 255), stroke_width=2, stroke_fill=(255, 255, 255, 220))
     base.alpha_composite(layer)
     if path:
         base.convert("RGB").save(path)

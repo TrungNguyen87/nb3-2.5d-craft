@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -54,6 +55,21 @@ def paint(backdrop=(255, 255, 255)):
     shape("polygon", (60, 300, 75, 240, 125, 225, 165, 250, 175, 300), GREY)  # rock
 
     small = np.asarray(layer.resize((W, H), Image.BOX), np.float32)
+    a = small[..., 3:] / 255.0
+    return np.clip(small[..., :3] * a + floor * (1 - a) + 0.5, 0, 255).astype(np.uint8)
+
+
+def shaded(width, height, shadows, shapes):
+    """A white sheet: soft shades (x, y, half width, half height, strength) under outlined shapes."""
+    floor = np.full((height, width, 3), 255.0, np.float32)
+    yy, xx = np.mgrid[0:height, 0:width]
+    for x, y, rx, ry, strength in shadows:
+        floor *= (1.0 - strength * np.exp(-1.6 * (((xx - x) / rx) ** 2 + ((yy - y) / ry) ** 2)))[..., None]
+    layer = Image.new("RGBA", (width * UP, height * UP), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    for kind, points, fill in shapes:
+        getattr(draw, kind)([v * UP for v in points], fill=fill + (255,), outline=DARK + (255,), width=3 * UP)
+    small = np.asarray(layer.resize((width, height), Image.BOX), np.float32)
     a = small[..., 3:] / 255.0
     return np.clip(small[..., :3] * a + floor * (1 - a) + 0.5, 0, 255).astype(np.uint8)
 
@@ -133,6 +149,46 @@ class CutAndMove(unittest.TestCase):
         for name in ("torch", "rock"):
             puppet, rig = sheets.load_prop(self.folder / f"{name}.png")
             np.testing.assert_array_equal(puppet.rest(), self.picture(name), err_msg=name)
+
+    def overlaid(self, picture, *extra):
+        """(exit code, what was said, the rig `overlay` drew)."""
+        with mock.patch.object(cli.rigs, "overlay") as draw:
+            code, said = quietly(cli.main, ["overlay", str(picture), "-o", str(self.root / "o.png"), *extra])
+        return code, said, draw.call_args.args[1] if draw.called else None
+
+    def test_overlay_draws_a_prop_as_animate_moves_it(self):
+        """The note after `animate` says to look at a prop with `overlay`: no head or feet are guessed over a
+        thing, and the anchor drawn is the manifest's, with or without a rig file."""
+        entry, picture = self.entries["torch"], self.folder / "torch.png"
+        w, h = entry["size"]
+        self.assertNotEqual(entry["anchor"], [w / 2, h - 1])
+        rig = self.overlaid(picture)[2]
+        self.assertEqual([p["name"] for p in rig["parts"]], ["body"])
+        self.assertEqual(rig["anchor"], entry["anchor"])
+
+        rig_file, given = self.folder / "torch.rig.json", self.root / "given.rig.json"
+        self.addCleanup(rig_file.unlink)
+        rig_file.write_text(json.dumps({"size": [w, h]}), encoding="utf-8-sig")        # as Windows saves it
+        self.assertEqual(self.overlaid(picture)[2]["anchor"], entry["anchor"])
+        self.assertEqual(sheets.load_prop(picture)[1]["anchor"], entry["anchor"])
+        given.write_text(json.dumps({"size": [w, h], "anchor": [3, 4]}), encoding="utf-8")
+        self.assertEqual(self.overlaid(picture, "--rig", str(given))[2]["anchor"], [3, 4])
+        rig_file.write_text(json.dumps({"size": [w, h], "glows": [1]}), encoding="utf-8")
+        code, said, _ = self.overlaid(picture)
+        self.assertEqual((code, said[:6]), (2, "error:"), said)
+
+    def test_overlay_still_guesses_a_character_where_no_sheet_lists_the_picture(self):
+        entry, folder = self.entries["torch"], self.root / "loose"
+        folder.mkdir()
+        picture = folder / "torch.png"
+        picture.write_bytes((self.folder / "torch.png").read_bytes())
+        self.assertGreater(len(self.overlaid(picture)[2]["parts"]), 1)
+        (folder / "props.json").write_text('{"things": []}', encoding="utf-8")        # somebody else's
+        self.assertGreater(len(self.overlaid(picture)[2]["parts"]), 1)
+        stale = {**entry, "size": [1, 1], "anchor": [1, 2]}                  # the picture was changed since
+        (folder / "props.json").write_text(json.dumps({"props": [stale]}), encoding="utf-8")
+        figure = np.asarray(Image.open(picture))
+        self.assertEqual(self.overlaid(picture)[2]["anchor"], sheets.anchor_of(figure[..., 3]))
 
     def test_a_prop_moves_and_its_rig_adds_a_glow(self):
         h, w = self.picture("potion").shape[:2]
@@ -220,6 +276,38 @@ class OtherSheets(unittest.TestCase):
         self.assertEqual(count, 3)
         self.assertTrue(any(name == "prop_02" and "two objects" in line for name, line in found), found)
 
+    def test_a_neighbours_floor_shadow_does_not_become_paint(self):
+        """A broad shadow reaches past the line between two things, or into the crop of one that stands clear
+        of its owner. Cut off there it came out as paint: a faint patch, or a white cloud over the prop."""
+        above = shaded(360, 580, [(180, 190, 110, 22, 0.35), (180, 540, 60, 9, 0.34)],
+                       [("ellipse", (80, 40, 280, 190), RED), ("rectangle", (170, 265, 190, 540), BROWN),
+                        ("ellipse", (165, 225, 195, 269), GREY), ("rectangle", (110, 295, 250, 355), BROWN)])
+        beside = shaded(640, 360, [(150, 262, 150, 14, 0.6), (360, 300, 40, 14, 0.34)],
+                        [("ellipse", (70, 100, 230, 260), RED), ("ellipse", (330, 240, 390, 300), GREY)])
+        for method in ("auto", "drawn"):
+            props, _ = sheets.cut(above, method=method)
+            self.assertEqual(len(props), 2)
+            top = props[1]["box"][1] + np.nonzero(props[1]["figure"][..., 3].any(axis=1))[0][0]
+            self.assertGreaterEqual(top, 221, f"{method}: the shadow from above is in the figure")
+            props, _ = sheets.cut(beside, method=method)
+            self.assertEqual(len(props), 2)
+            left = props[1]["box"][0] + np.nonzero(props[1]["figure"][..., 3].any(axis=0))[0][0]
+            self.assertGreaterEqual(left, 322, f"{method}: the shadow from beside is in the figure")
+        # on one floor a faint shadow runs into a neighbour's dark one: this object keeps its own
+        level = shaded(640, 360, [(150, 262, 150, 14, 0.6), (330, 262, 50, 14, 0.2)],
+                       [("ellipse", (70, 100, 230, 260), RED), ("rectangle", (300, 120, 360, 260), GREY)])
+        props, _ = sheets.cut(level)
+        x0, y0 = props[1]["box"][:2]
+        for x in (290, 370):
+            self.assertGreater(props[1]["shadow"][262 - y0, x - x0, 3], 10, f"its floor shadow is gone at x {x}")
+
+    def test_a_soft_plume_of_its_own_is_not_taken_for_a_neighbours_shadow(self):
+        smoke = shaded(360, 460, [(180, 302, 30, 110, 0.3), (180, 420, 80, 10, 0.34)],
+                       [("ellipse", (120, 300, 240, 420), RED)])         # densest where it rises, pale above
+        props, _ = sheets.cut(smoke)
+        figure, top = props[0]["figure"], props[0]["box"][1]
+        self.assertGreater((figure[:295 - top, :, 3] > 128).sum(), 1000, "the plume was thrown away")
+
     def test_steam_rising_over_a_mug_stays_with_it(self):
         img = Image.new("RGB", (400, 240), (255, 255, 255))
         draw = ImageDraw.Draw(img)
@@ -244,6 +332,24 @@ class OtherSheets(unittest.TestCase):
         self.assertEqual([p["box"][0] + p["anchor"][0] for p in props], [65.0, 230.0])
         with self.assertRaises(RuntimeError):
             sheets.cut(np.full((100, 100, 3), 255, np.uint8))
+
+    def test_a_spin_turns_about_the_middle_on_the_same_floor_line(self):
+        figure = np.zeros((120, 200, 4), np.uint8)
+        figure[20:90, 30:170] = (150, 90, 40, 255)                      # a chest
+        figure[90:100, 145:165] = (250, 190, 40, 255)                   # a coin at its foot, off to one side
+        Image.fromarray(figure).save(self.root / "chest.png")
+        puppet, rig = sheets.load_prop(self.root / "chest.png")
+        self.assertEqual(rig["anchor"], [155.0, 100])                   # it stands on the coin
+        spin = puppet.animate("spin", shadow=False)
+        middles, floors = [], []
+        for frame in spin.frames:
+            ys, xs = np.nonzero(frame[..., 3] > 128)
+            middles.append((xs.min() + xs.max() + 1) / 2 - spin.anchor[0])
+            floors.append(ys.max() + 1 - spin.anchor[1])
+        self.assertAlmostEqual(middles[0], 100 - 155, delta=1)          # the first frame is the prop as it is
+        self.assertLess(np.ptp(middles), 2, "it swings from side to side")
+        self.assertAlmostEqual(floors[0], 0, delta=1)
+        self.assertLess(max(floors), 2, "it sinks through the floor")
 
     def test_reading_order_goes_by_rows(self):
         boxes = [(300, 20, 340, 90), (20, 200, 90, 260), (20, 30, 80, 80), (200, 190, 260, 250)]

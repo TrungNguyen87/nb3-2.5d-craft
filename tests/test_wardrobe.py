@@ -306,6 +306,64 @@ class Moving(Base):
         self.assertGreater(len(ys), 5000)
         self.assertTrue(np.array_equal(first[ys - oy, xs - ox], self.body[ys, xs]))
 
+    def waders(self, art, x, y):
+        """A tall boot drawn with its corner near (x, y): about a third of it goes up the leg."""
+        art.shape([(x + 5, y + 3), (x + 25, y + 3), (x + 26, y + 40), (x + 28, y + 54), (x + 2, y + 54),
+                   (x + 4, y + 40)], (60, 110, 70))
+
+    def test_a_pair_in_one_painting_goes_each_with_its_own_limb(self):
+        a = Art(70, 58)
+        self.waders(a, 2, 0)
+        self.waders(a, 40, 0)
+        a.save(self.folder / 'waders.png')
+        a = Art(32, 58)
+        self.waders(a, 1, 0)
+        a.save(self.folder / 'wader.png')
+        a = Art(110, 24)                                                    # two gloves
+        for x in (3, 87):
+            a.oval((x, 2, x + 20, 22), (200, 90, 60))
+        a.save(self.folder / 'gloves.png')
+        # at every size: how far it sticks out must not turn it into cloth, which the steps stretch
+        for name, at, widths, limb in (('waders', [120, 255], (56, 64, 70), 'foot'),
+                                       ('gloves', [120, 215], (96, 104, 116), 'arm'),
+                                       ('wader', [105, 255], (None,), 'foot')):         # one alone
+            for width in widths:
+                spec = {'file': f'{name}.png', 'at': at, **({'width': width} if width else {})}
+                closet = wardrobe.load(self.write('pair.json', {name: spec}, {}))
+                pup = wardrobe.dress(closet, [name])
+                lumps, n = ndimage.label(pup.worn[0]['mask'])
+                sides = ['left' if np.nonzero(lumps == i)[1].mean() < RIG['anchor'][0] + pup.margin[0]
+                         else 'right' for i in range(1, n + 1)]
+                self.assertEqual(sorted(sides), ['left'] if name == 'wader' else ['left', 'right'])
+                does = pup.worn[0]['does']
+                self.assertTrue(does.startswith('follows '), (name, width, does))
+                self.assertEqual(sorted(does.removeprefix('follows ').split(' and ')),
+                                 sorted(f'{limb}_{s}' for s in sides))
+                for i, side in enumerate(sides, 1):             # all of it goes: nothing stretches
+                    follows = self.part_of_vertices(pup, lumps == i, f'{limb}_{side}', edge=4)
+                    self.assertGreater(float(follows.min()), 0.95, (name, width, side))
+
+    def test_a_shirt_painted_together_with_boots_still_bends(self):
+        a = Art(240, 300)                                       # drawn where they are worn
+        a.shape([(91, 152), (149, 152), (174, 196), (159, 205), (145, 184), (149, 218), (91, 218),
+                 (95, 184), (81, 205), (66, 196)], (245, 150, 40))
+        self.waders(a, 85, 228)
+        self.waders(a, 125, 228)
+        a.save(self.folder / 'suit.png')
+        with Image.open(self.folder / 'suit.png') as picture:
+            ys, xs = np.nonzero((np.asarray(picture.convert('RGB')) < 250).any(axis=2))
+        at = [float(xs.min() + xs.max() + 1) / 2, float(ys.min() + ys.max() + 1) / 2]
+        closet = wardrobe.load(self.write('suit.json', {'suit': {'file': 'suit.png', 'at': at}}, {}))
+        pup = wardrobe.dress(closet, ['suit'])
+        boots, _, rest = pup.worn[0]['does'].partition('; ')
+        self.assertEqual(sorted(boots.removeprefix('follows ').split(' and ')), ['foot_left', 'foot_right'])
+        self.assertEqual(rest, 'the rest bends with the body under it')
+        left, top = pup.margin
+        sleeve = np.zeros_like(pup.solid)                       # the end of one sleeve goes with its arm
+        sleeve[188 + top:206 + top, 64 + left:84 + left] = True
+        sleeve &= pup.worn[0]['mask']
+        self.assertGreater(float(self.part_of_vertices(pup, sleeve, 'arm_left', edge=2).mean()), 0.8)
+
     def test_two_wings_from_one_painting(self):
         pup = self.dress('wings')
         worn = {n for n in pup.parts if n.startswith('worn:')}

@@ -21,7 +21,9 @@ made by cutout. Its keys:
              (fingers wrap the handle) and it swings on its own layer with that arm
     part     the rig part it rides on (default: the part it lies on; behind: head or body)
     fit      "cloth" bends with the body under it (shirts, trousers), "solid" moves as one
-             piece with one part. Default: cloth when it lies on the body across several parts
+             piece with one part (two boots in one painting each with their own). Default:
+             cloth when it lies on the body across several parts and not mostly on one arm or
+             foot; pieces that lie on different parts (a pair of boots) are judged one by one
     role     "hat", "sway", "wing", "tail" or "item": it moves by itself as that kind of part
              does, around "pivot": [x, y] (default: where such a thing is attached)
     glows, fx   as in a rig, in body pixels: the lamp on a staff, a burning blade
@@ -360,6 +362,7 @@ class _Dressing:
         self.cover = np.zeros(body.shape[:2], bool)     # where worn things hide the painting
         self.cut = {p["name"] for p in rig["parts"] if p.get("cut", p["role"] == "item") and p.get("polygon")}
         self.owners, self.names = _owner_map(body, rig, self.cut)
+        self.limbs = {p["name"] for p in rig["parts"] if p["role"] in ("arm", "foot")}
 
     def put_on(self, name, spec, full):
         """One item over everything so far. full: the item alone on the canvas."""
@@ -408,11 +411,14 @@ class _Dressing:
         return next(p["name"] for p in self.rig["parts"] if p["role"] == "body")
 
     def _garment(self, mask):
+        """Whether it bends with what is under it: a shirt lies across parts, none with 85% of it. An
+        arm or a foot needs only half: a boot or a glove reaches up the limb, past its part."""
         under = self.owners[mask]
         if (under >= 0).mean() < 0.75:                 # it sticks out: a hat, not a shirt
             return False
         counts = np.bincount(under[under >= 0])
-        return counts.max() < 0.85 * counts.sum()
+        most = 0.5 if self.names[int(counts.argmax())] in self.limbs else 0.85
+        return counts.max() < most * counts.sum()
 
     def _compose(self, spec, full, paint, host):
         """Painted onto the body itself: it bends with the body, or follows one part."""
@@ -422,18 +428,27 @@ class _Dressing:
         for layer in self.layers:                       # what lies over a layer travels with it there
             if not layer["behind"]:
                 layer["pm"] = _on_top(layer["pm"], pm)
-        fit = spec.get("fit") or ("cloth" if "part" not in spec and self._garment(paint) else "solid")
-        if fit == "cloth":
-            self.claims.append((None, paint))
-            return "bends with the body under it"
+        pieces = _pieces(paint, self.H)
+        rides = [host if "part" in spec else self._sits_on(piece) for piece in pieces]
+        rides = [host if r.startswith("worn:") or r in self.cut else r for r in rides]
+        if "fit" in spec or "part" in spec:
+            bends = [spec.get("fit") == "cloth"] * len(pieces)
+        elif len(set(rides)) > 1:      # a pair of boots or gloves is not one garment: judge each
+            bends = [self._garment(piece) for piece in pieces]
+        else:
+            bends = [self._garment(paint)] * len(pieces)
+        if any(bends):
+            self.claims.append((None, np.logical_or.reduce([p for p, soft in zip(pieces, bends) if soft])))
         hosts = []
-        for piece in _pieces(paint, self.H):
-            rides = host if "part" in spec else self._sits_on(piece)
-            rides = host if rides.startswith("worn:") or rides in self.cut else rides
-            self.claims.append((rides, piece))
-            self.owners[piece] = self.names.index(rides)
-            hosts.append(rides)
-        return "follows " + " and ".join(dict.fromkeys(hosts))
+        for piece, part, soft in zip(pieces, rides, bends):
+            if not soft:
+                self.claims.append((part, piece))
+                self.owners[piece] = self.names.index(part)
+                hosts.append(part)
+        said = ["follows " + " and ".join(dict.fromkeys(hosts))] if hosts else []
+        if any(bends):
+            said.append(("the rest " if hosts else "") + "bends with the body under it")
+        return "; ".join(said)
 
     def _layers(self, name, spec, full, paint, host, role, behind):
         """A layer of its own (two for a pair of wings), hung on its host as a part of that role."""

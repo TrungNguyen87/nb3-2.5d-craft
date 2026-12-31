@@ -256,6 +256,27 @@ def _floors(mine):
     return floor, len(big)
 
 
+def _neighbours_shade(crop, field, hide, mine):
+    """A neighbour's floor shadow that reaches into this object's crop.
+
+    Cut off along the line between the two, or by the crop's edge, it gets a hard edge and passes for paint
+    of this object. It is soft shade, away from this object's paint and above where its own floor can be,
+    that is darker out there than near this object: a plume or an aura of its own fades the other way.
+    """
+    ours = _floors(mine)[0] | ndimage.binary_dilation(mine, iterations=3)
+    labels, n = ndimage.label(floor_shading(crop, field)[0] & ~ours, structure=EIGHT)
+    if not n:
+        return np.zeros_like(mine)
+    index, dark = np.arange(1, n + 1), 1.0 - darkening(crop, field)
+    beyond = hide.copy()
+    beyond[[0, -1]] = beyond[:, [0, -1]] = True
+    far = ndimage.distance_transform_edt(~mine)
+    nearest = np.concatenate([[0.0], ndimage.minimum(far, labels, index)])
+    near = np.where(far <= nearest[labels] + 3, labels, 0)
+    out = ndimage.maximum(dark, np.where(beyond, labels, 0), index) > ndimage.maximum(dark, near, index)
+    return np.isin(labels, index[out])
+
+
 def _matte_one(crop, field, mine, bg, method, shadows):
     """(figure, shadow, method used) for one object's crop, its floor shadow kept out of the figure."""
     chromatic = np.ptp(field.reshape(-1, 3).mean(axis=0)) >= 80
@@ -446,6 +467,7 @@ def cut(source, bg=None, method="auto", gap=None, shadows=True):
             others = (here > 0) & (here != o) & inside
             hide = ~territory | ndimage.binary_dilation(others, iterations=3)
             hide &= ~ndimage.binary_dilation(mine, iterations=3)
+            hide |= _neighbours_shade(crop, under, hide, mine)
             crop[hide] = under[hide]
             figure, shadow, used = _matte_one(crop, under, mine, bg, method, shadows)
             figure[~territory] = 0
@@ -682,14 +704,14 @@ def check(folder):
 
 # ------------------------------------------------------------------ moving
 
-def prop_rig(picture, figure, entry=None):
-    """The rig a prop moves with: <prop>.rig.json if there is one, anchor and height filled in."""
+def prop_rig(picture, figure, entry=None, given=None):
+    """The rig a prop moves with: <prop>.rig.json (or `given`) if there is one, anchor and height filled in."""
     h, w = figure.shape[:2]
     rig = {"size": [w, h]}
-    path = Path(picture).with_suffix(".rig.json")
-    if path.is_file():
+    path = Path(given or Path(picture).with_suffix(".rig.json"))
+    if given or path.is_file():
         try:
-            rig = json.loads(path.read_text(encoding="utf-8"))
+            rig = json.loads(path.read_text(encoding="utf-8-sig"))     # Windows editors add a byte-order mark
         except ValueError as error:
             raise rigs.RigError(f"{path} is not valid JSON: {error}") from error
         if not isinstance(rig, dict) or list(rig.get("size", ())) != [w, h]:
@@ -702,15 +724,41 @@ def prop_rig(picture, figure, entry=None):
     return rig
 
 
+def listed_entry(picture):
+    """What props.json beside a prop picture says of it, or None if it is not listed."""
+    picture = Path(picture)
+    if not (picture.parent / MANIFEST).is_file():
+        return None
+    return next((e for e in read_manifest(picture.parent)["props"] if e["image"] == picture.name), None)
+
+
+def listed_rig(picture, figure, given=None):
+    """(rig, its file or None) for `overlay` of a prop that props.json lists, else None.
+
+    A prop has no head or feet to guess, and the anchor drawn has to be the one `animate` stands it on.
+    """
+    try:
+        entry = listed_entry(picture)
+    except ValueError:                                   # another tool's props.json: not a listed prop
+        return None
+    if entry is None:
+        return None
+    path = Path(given or Path(picture).with_suffix(".rig.json"))
+    if path.is_file():
+        rigs.load(path)                                  # the same complaints as for any rig file
+    if list(entry["size"]) != [figure.shape[1], figure.shape[0]]:
+        entry = None                                     # the picture was changed by hand since the cut
+    return rigs.validate(prop_rig(picture, figure, entry, given)), path if path.is_file() else None
+
+
 def load_prop(picture, entry=None):
     """(Puppet of one prop PNG, its rig). The shadow is the one listed, or <prop>_shadow.png."""
     picture = Path(picture)
     figure = _picture(picture)
     if (figure[..., 3] == 255).all():
         raise ValueError(f"{picture.name} still has its backdrop: cut it out first with `sheets cut`")
-    if entry is None and (picture.parent / MANIFEST).is_file():
-        listed = read_manifest(picture.parent)["props"]
-        entry = next((e for e in listed if e["image"] == picture.name), None)
+    if entry is None:
+        entry = listed_entry(picture)
     if entry is not None and list(entry.get("size", ())) != [figure.shape[1], figure.shape[0]]:
         entry = None                                     # the picture was changed by hand since the cut
     shadow_file = picture.parent / ((entry or {}).get("shadow") or f"{picture.stem}_shadow.png")

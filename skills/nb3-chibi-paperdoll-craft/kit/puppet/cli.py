@@ -118,7 +118,9 @@ def run_rig(args):
 
 def run_overlay(args):
     picture = load_picture(args.picture, args.bg, args.method)
-    rig, path = load_rig(args.picture, picture["figure"], args.rig, args.view, args.facing)
+    sheets = sys.modules.get(f"{__package__}.sheets")        # loaded by build_parser if this skill has it
+    prop = sheets and sheets.listed_rig(args.picture, picture["figure"], args.rig)   # no head, no feet
+    rig, path = prop or load_rig(args.picture, picture["figure"], args.rig, args.view, args.facing)
     crop = [float(v) for v in names(args.crop)] if args.crop else None
     if crop and len(crop) != 4:
         raise ValueError("--crop is x0,y0,x1,y1")

@@ -229,14 +229,27 @@ def sprite_motion(i, t, height):
 
 # ------------------------------------------------------------------ flames, lightning, water
 
+def _still_paint(patch, saturation, hot, height):
+    """Paint a flame or a bolt must leave alone: grey or dark, solid, and more than a speck."""
+    rgb, alpha = patch[..., :3], patch[..., 3] / 255.0
+    grey = (saturation < 0.25) & (rgb @ np.array([0.299, 0.587, 0.114], np.float32) < 200)  # not white-hot
+    still = (alpha > 0.5) & (grey | (rgb.max(axis=2) < 110))
+    rim = max(2, int(round(0.008 * height)))           # dim paint between flame and open air is its outline
+    still &= ~(ndimage.maximum_filter(alpha < 0.5, size=2 * rim + 1)
+               & ndimage.maximum_filter(hot > 0.5, size=2 * rim + 1))
+    labels, _ = ndimage.label(still, np.ones((3, 3)))  # a speck of dark is the flame's own shading
+    return still & (np.bincount(labels.ravel())[labels] >= max(8, int((0.012 * height) ** 2)))
+
+
 def living(rgba, regions, t, height):
     """Make painted flames flicker and painted lightning crackle, using their own pixels.
 
     regions: [{"kind": "flame"|"lightning"|"ripple", "polygon": [[x, y], ...],
     "strength": 1.0, "anchor": "bottom"|"top"|"none"}]. Only the bright, coloured
-    paint inside a flame or lightning polygon moves, so the blade or the hand under
-    it stays still. "anchor" is the side that is held (flames: their bottom; drips:
-    their top). At t = 0 (and 1) nothing changes.
+    paint inside a flame or lightning polygon moves; grey or dark paint (a bar, a
+    blade) is held, and the moving paint stops short of it, so nothing bends it.
+    "anchor" is the side that is held (flames: their bottom; drips: their top). At
+    t = 0 (and 1) nothing changes.
     """
     if not regions or t % 1.0 == 0.0:
         return rgba
@@ -259,10 +272,13 @@ def living(rgba, regions, t, height):
         rgb = patch[..., :3]
         top = rgb.max(axis=2)
         saturation = (top - rgb.min(axis=2)) / np.maximum(top, 1.0)
+        still = np.zeros(top.shape, bool)
         if kind != "ripple":
             hot = np.clip((saturation - 0.32) / 0.2, 0, 1) * np.clip((top - 110) / 60.0, 0, 1) * (patch[..., 3] / 255.0)
             weight = weight * ndimage.maximum_filter(hot, size=max(3, int(amp * 1.5) | 1))
+            still = _still_paint(patch, saturation, hot, height)
         weight = ndimage.gaussian_filter(weight.astype(np.float32), 1.5)
+        weight[still] = 0                  # after the blur, which would leak onto it
         if weight.max() < 0.05:
             continue
         Y, X = np.mgrid[y0:y1, x0:x1].astype(np.float32)
@@ -292,7 +308,12 @@ def living(rgba, regions, t, height):
             else:                                  # flames: lick upwards and sideways
                 dx, dy = amp * 0.6 * d, amp * 0.8 * d
                 light = 1.0 + 0.10 * strength * (math.sin(2 * math.pi * 3 * t) + 0.5 * math.sin(2 * math.pi * 5 * t))
-        coords = [Y - y0 - dy * weight, X - x0 - dx * weight]
+        dx, dy = dx * weight, dy * weight
+        if still.any():                    # nor may the paint beside it be dragged over it
+            room = np.maximum(ndimage.distance_transform_edt(~still) - 2.0, 0.0)
+            short = np.minimum(1.0, room / np.maximum(np.hypot(dx, dy), 1e-6))
+            dx, dy = dx * short, dy * short
+        coords = [Y - y0 - dy, X - x0 - dx]
         alpha = patch[..., 3:4] / 255.0
         pm = np.concatenate([patch[..., :3] * alpha, patch[..., 3:4]], axis=2)
         moved = np.stack([ndimage.map_coordinates(pm[..., c], coords, order=1, mode="nearest") for c in range(4)], 2)

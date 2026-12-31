@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     import numpy as np
@@ -316,6 +317,50 @@ class Formats(unittest.TestCase):
              "stream=nb_read_frames", "-of", "csv=p=0", str(self.folder / "walk.mp4")],
             capture_output=True, text=True, check=True)
         self.assertEqual(int(probe.stdout.strip().strip(",")), self.count)
+
+
+# ------------------------------------------------------------------ the overlay
+
+class Overlay(unittest.TestCase):
+    """Parts are traced by reading the numbered grid, so it has to show inside them and on any paint."""
+
+    def test_the_grid_shows_inside_a_part_and_over_dark_paint(self):
+        black = np.zeros((300, 400, 4), np.uint8)
+        black[..., 3] = 255                                   # the hardest paint to read black lines on
+        part = {"name": "head", "pivot": [200, 150], "polygon": box(0, 0, 400, 300)}
+        rig = rigs.validate({"size": [400, 300], "parts": [part]})
+        crop = (103, 53, 243, 153)                            # wholly inside the part
+        on, off = (np.asarray(rigs.overlay(black, rig, crop=crop, grid=g), int)[..., :3] for g in (True, False))
+        drawn, k = np.abs(on - off).max(axis=2), on.shape[1] / 140
+        for x in range(110, 241, 10):
+            at = int((x - 103) * k)
+            self.assertGreater(np.median(drawn[100:, at - 1:at + 3].max(axis=1)), 30, f"no line at x {x}")
+            self.assertGreater(on[2:14, at + 2:at + 20].min(axis=2).max(), 150, f"the number {x} does not show")
+        for y in range(60, 151, 10):
+            at = int((y - 53) * k)
+            self.assertGreater(np.median(drawn[at - 1:at + 3, 100:].max(axis=0)), 30, f"no line at y {y}")
+
+    def test_every_grid_number_is_whole_and_none_lies_on_another(self):
+        blank = np.zeros((300, 400, 4), np.uint8)
+        rig = rigs.validate({"size": [400, 300]})
+        real, tags = ImageDraw.ImageDraw.text, []
+
+        def text(draw, where, words, *args, **kwargs):
+            if words.isdigit():
+                tags.append(draw.textbbox(where, words, stroke_width=kwargs.get("stroke_width", 0)))
+            return real(draw, where, words, *args, **kwargs)
+
+        # the whole picture; a crop on the grid's own steps; one off them, ending just past a line
+        for crop in (None, (100, 50, 240, 150), (103, 53, 241, 153)):
+            tags.clear()
+            with mock.patch.object(ImageDraw.ImageDraw, "text", text):
+                width, height = rigs.overlay(blank, rig, crop=crop).size
+            self.assertGreater(len(tags), 10, f"crop {crop}: hardly any numbers")
+            for i, (a, b, c, d) in enumerate(tags):
+                self.assertTrue(a >= 0 and b >= 0 and c <= width and d <= height,
+                                f"crop {crop}: a number is cut by the edge and would read wrong")
+                for e, f, g, h in tags[i + 1:]:
+                    self.assertFalse(a < g and e < c and b < h and f < d, f"crop {crop}: two numbers on one spot")
 
 
 # ------------------------------------------------------------------ the commands
@@ -715,6 +760,35 @@ class MendedPuppet(unittest.TestCase):
             col, row = np.array([170, y]) - pup.offset
             self.assertEqual(int(pup.base[row, col, 3]), 0, "a ghost edge stayed on the body")
         self.assertLessEqual(rest_difference(pup, figure), 0)
+
+    def test_the_soft_outline_of_a_held_item_is_not_laid_over_itself(self):
+        figure = np.zeros((220, 240, 4), np.uint8)
+        figure[40:200, 40:100] = figure[40:200, 104:160] = (60, 90, 160, 255)   # a body with a narrow slit
+        figure[104:108, 70:220] = (200, 160, 90, 255)                           # a rod across it
+        for y in (103, 108):
+            figure[y, np.r_[100:104, 160:220]] = (200, 160, 90, 250)            # soft where it meets the backdrop
+        rig = {"size": [240, 220], "anchor": [80, 199], "height": 200, "parts": [
+            {"name": "body", "pivot": [80, 199]},
+            {"name": "rod", "role": "item", "pivot": [156, 106], "polygon": box(70, 104, 224, 108)}]}
+        # neither the fill behind the slit nor the overlap at the grip may make it solid
+        self.assertLessEqual(rest_difference(Puppet(figure, rig), figure), 0)
+
+    def test_a_flame_does_not_bend_the_dark_paint_across_it(self):
+        figure = np.zeros((200, 160, 4), np.uint8)
+        figure[40:180, 30:130] = (250, 150, 30, 255)                    # the glow of a lantern
+        for x in range(36, 130, 14):
+            figure[50:170, x:x + 5] = (255, 225, 80, 255)               # tongues of flame in it
+        figure[112:117, 30:130] = (128, 118, 122, 255)                  # a grey bar across it
+        figure[50:170, 77:80] = (70, 30, 20, 255)                       # and a thin dark one
+        for kind in ("flame", "lightning"):
+            region = [{"kind": kind, "polygon": box(36, 60, 124, 170), "anchor": "none"}]
+            moved = 0
+            for step in (1, 5, 9):
+                out = effects.living(figure, region, step / 12 + 0.01, 400)
+                np.testing.assert_array_equal(out[112:117, 36:124], figure[112:117, 36:124], kind)
+                np.testing.assert_array_equal(out[60:170, 77:80], figure[60:170, 77:80], kind)
+                moved += int((np.abs(out.astype(int) - figure.astype(int)).max(axis=2) > 8).sum())
+            self.assertGreater(moved, 1000, f"the {kind} itself stopped moving")
 
 
 # ------------------------------------------------------------------ faults once found: files and messages
