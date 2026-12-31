@@ -439,7 +439,8 @@ class Puppet:
                 move = pose.parts[name]
                 if name in self.swing:
                     turn = move.angle * self.swing[name]
-                    if name not in self.loose:                      # bent with the sheet, more would tear it
+                    far = pose.clip in motion.CLIPS and motion.CLIPS[pose.clip].far
+                    if far and name not in self.loose:              # bent with the sheet, more would tear it
                         turn = max(-50.0, min(50.0, turn))
                     move = replace(move, angle=turn)
                 chain[name] = above @ self._local(part["pivot"], move)
@@ -476,12 +477,19 @@ class Puppet:
 
     # -------------------------------------------------------------- drawing
 
-    def render(self, pose, t, pad, scale=1.0, glow=True, sparkles=True, particles=True, shadow="auto"):
-        """One frame on a padded canvas (premultiplied float). pad: (left, top, right, bottom)."""
+    def render(self, pose, t, pad, scale=1.0, glow=True, sparkles=True, particles=True, shadow="auto", onto=None):
+        """One frame on a padded canvas (premultiplied float). pad: (left, top, right, bottom).
+
+        onto=(matrix, (rows, cols)) draws instead through that view of the puppet's own pixels onto a
+        canvas of that size (pad is not used; scale is then only the size of glows, stars and shadow).
+        """
         h, w = self.base.shape[:2]
-        left, top, right, bottom = pad
-        shape = (int(round((h + top + bottom) * scale)), int(round((w + left + right) * scale)))
-        view = warp.scale(scale) @ warp.translate(left, top)
+        if onto is None:
+            left, top, right, bottom = pad
+            shape = (int(round((h + top + bottom) * scale)), int(round((w + left + right) * scale)))
+            view = warp.scale(scale) @ warp.translate(left, top)
+        else:
+            view, shape = onto
         world = self.transforms(pose)
 
         eyes = None

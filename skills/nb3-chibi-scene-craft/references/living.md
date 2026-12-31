@@ -1,6 +1,6 @@
 # A living file: what moves in a still picture
 
-One small JSON file beside the picture names the regions and what each one does. The picture itself is never changed. Nothing outside a region moves, every loop closes, and the first frame is the painting itself (petals, leaves, snow and fireflies are already in the air on it).
+One small JSON file beside the picture names the regions and what each one does. The picture itself is never changed. Nothing outside a region moves, every loop closes, and the first frame is the painting itself (petals, leaves, snow and fireflies are already in the air on it, and a `walker` already stands at the start of its path).
 
 ## Commands
 
@@ -46,7 +46,7 @@ All of them take `--spec file.json`; without it they use the file named like the
 | `color` | from the painting, or the style | glow and particles: "#rrggbb" or a list |
 | `note`, `comment` | | ignored |
 
-Any other key is an error.
+Any other key is an error. `character` and `walker` have keys of their own, [below](#people-character-and-walker).
 
 ## Kinds
 
@@ -62,6 +62,8 @@ Any other key is an error.
 | `float` | lifted out, bobs | balloons, islets, hovering things | | tight |
 | `spin` | turns around `pivot`, clockwise | mill sails, wheels | | tight |
 | `particles` | petals, leaves, fireflies, snow drift; sparkles blink | the air | | the box they stay in |
+| `character` | someone in the painting breathes, blinks, waves | painted people and animals | | [traced closely](#character) |
+| `walker` | a character painted on its own walks a path and back | a passer-by | | [a path](#walker) |
 
 **Loose**: the rim of the region stays still, so leave some still paint around the thing. **Tight**: what is inside is lifted off the picture, so trace the object.
 
@@ -76,6 +78,8 @@ A region runs a whole number of cycles in one loop, so that the loop closes. At 
 | 2 s | 1 s | 4 s | 1 s | 4 s | 2 s | 8 s | 2 s | 4 s | 4 s | 4 s | 2 s |
 
 It is never less than one cycle. In the default 4 s loop a cloud therefore goes twice as fast as it would, and a mill without `count` makes at least one full turn. The loop has to be as long as the slowest cycle you want: `--seconds 8` (in a scene, `"seconds": 8`) for a cloud at its own pace, or for a mill at `"speed": 0.5`. A spin with `"count": 4` may turn only a quarter in one loop, because the sails look the same then.
+
+A `character` breathes once in about 4 s and blinks every 3 or 4 s, and a `walker` goes there and back once in each loop.
 
 ## Float and spin: what is behind
 
@@ -92,11 +96,74 @@ python3 -c "from PIL import Image; page = Image.new('RGBA', (2000, 540)); page.a
 
 A single picture has no second layer. There, lift only things that hang in open sky, or make a loose `cloth` or `foliage` of them.
 
+## People: `character` and `walker`
+
+Both are moved as the kit's paper puppets. At rest a character is the painting itself, and only what differs from that pose goes into the picture.
+
+### character
+
+Someone the painter put there. It is lifted off along its outline, the spot behind it filled, and it breathes and blinks; `moves` adds a waving hand, a nodding head, a swinging lantern.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `polygon` | required | traced round the whole figure |
+| `rig` | none | the parts that turn and the eyes, in picture pixels |
+| `moves` | none | `[{"part": name, "swing": degrees up to 90, "speed": 1, "phase": 0}]`: the part turns to and fro about its pivot, clockwise first, once a second at speed 1 |
+| `clip` | "idle" | what it does: a clip of [`animate`](motion.md); `idle` breathes and blinks |
+| `snap` | 3% of its height, 3 to 10 | how many pixels around the trace to look for the painted outline; 0 keeps the trace |
+| `front` | none | polygons of things painted in front of it: it stays behind them |
+| `amount`, `speed` | 1 | how much it moves, and how fast; 0 stands still |
+
+```json
+{"name": "girl", "kind": "character",
+ "polygon": [[414, 300], [468, 296], [490, 352], [486, 470], [430, 474], [420, 400], [380, 356], [388, 334], [420, 370]],
+ "rig": {"parts": [
+           {"name": "head", "pivot": [450, 376], "polygon": [[410, 292], [492, 292], [492, 364], [450, 382], [414, 368]]},
+           {"name": "arm_left", "side": "left", "pivot": [424, 390], "polygon": [[376, 336], [392, 328], [432, 378], [420, 398]]}],
+         "eyes": [{"center": [436, 342], "radius": [6, 7]}, {"center": [466, 342], "radius": [6, 7]}]},
+ "moves": [{"part": "arm_left", "swing": 12, "speed": 1.2}]}
+```
+
+- **Trace on the outline or a hair outside it, never inside**, and go into the gaps (between a raised arm and the head). In `overlay` the white line is the cut the kit found.
+- `rig` holds the `parts` and `eyes` of [a rig](rigging.md#parts). A part named after a role (`head`, `arm_left`, `foot_right`) gets that role; any other name (`magnifier`, `paw`) is a held thing, lifted off and turned as one piece. Without parts it still breathes.
+- A head tilts when its `pivot` is under the chin; with the pivot at the side of the neck it also bobs, like a nod.
+- If a swinging arm drags its neighbour along, give that part `"cut": true`.
+- `wave`, `cheer` and `cast` are made for arms that hang. For a hand the painter already raised, keep `idle` and use `moves`.
+- A character whose feet are lower is nearer: it is drawn over the others.
+- Where a part moves away, the spot behind it is a soft blend of the paint around it: keep swings small over detailed paint.
+- Keep `float` and `spin` regions off a character.
+
+### walker
+
+A second painting, walking `path` from the first point to the last and back.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `picture` | required | the walker's painting (or a folder `cutout` wrote), named from the living file |
+| `rig` | the rig beside the picture, else one is guessed | its rig file, named from the living file |
+| `path` | required | `[[x, y, height], ...]`: where its feet are and how tall it is there |
+| `front` | none | polygons of the picture drawn over it: rail posts, a rope, a bush |
+| `speed` | 1 | how many times there and back in one loop, a whole number; 0 stands still, negative starts at the far end |
+| `amount` | 1 | how much it bobs and swings as it steps; 0 leaves it out |
+
+```json
+{"name": "visitor", "kind": "walker", "picture": "visitor.png",
+ "path": [[60, 880, 150], [420, 760, 132], [700, 700, 120]],
+ "front": [[[96, 780], [112, 780], [112, 900], [96, 900]]]}
+```
+
+- The steps follow the ground covered, so the feet do not slide. A long path needs a long loop: `--seconds 12` and up.
+- A painting that faces sideways (`"facing": "right"` or `"left"` in its rig) is mirrored for the way back. One that faces the viewer waddles facing the viewer both ways.
+- Characters whose feet are lower than its own are drawn over it. Whatever else is nearer than the path goes into `front`.
+- It is added to the picture, so `check` counts it with what only drifts past.
+
 ## What `check` says
 
 | Message | Do |
 |---|---|
 | does not visibly move | the region lies on flat colour, or `amount` is too small |
+| the cut is N% of the trace | trace the `character` closer to its outline, or set `snap`; look with `overlay` |
+| walks N of its own heights a second | make the loop longer, as it says, or the `path` shorter |
 | no bright coloured paint in it | the `flame` region misses the flame |
 | will look rubbery | bring `amount` back near 1 |
 | lifts N% of the picture | a thing that big should not be lifted: trace tighter, or use another kind |
@@ -108,4 +175,4 @@ A single picture has no second layer. There, lift only things that hang in open 
 
 ## In a walkable scene
 
-A layer takes the same file in its `"living"` key: see [living layers](scene.md#living-layers). The file's `size` is the layer's size. Draw regions small: the page stores every changing box, frame by frame. A full-width cloud strip costs far more than five lamps.
+A layer takes the same file in its `"living"` key: see [living layers](scene.md#living-layers). The file's `size` is the layer's size. A `walker`'s files are found from the living file's folder; in a spec written inside the scene file, give them full paths. Draw regions small: the page stores every changing box, frame by frame. A full-width cloud strip costs far more than five lamps. A `walker` changes the whole box round its path, so give it a short path there.

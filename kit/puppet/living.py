@@ -13,12 +13,14 @@ the banner is. Each region then moves in its own calm, looping way:
     float      an object is lifted out, the spot behind it filled, and it bobs
     spin       windmill blades or a wheel turn around a pivot, filled behind
     particles  petals, leaves, fireflies, snow or sparkles inside a box
+    character  someone painted in the picture breathes, blinks, waves (cast.py)
+    walker     a separate painted character walks a path through the picture (cast.py)
 
 What moves is the painting's own paint, moved; glow, flame, water and cloth also
-light or shade it a little. The only new paint is particles, and the soft blend of
-surrounding colours put behind a lifted object (never seen at rest). Nothing outside
-a region changes by a byte, every loop closes, and the first frame is the painting
-itself (snow, petals, leaves and fireflies are already in the air on it).
+light or shade it a little. The only new paint is particles, a walker, and the soft
+blend of surrounding colours put behind a lifted object (never seen at rest). Nothing
+outside a region changes by a byte, every loop closes, and the first frame is the
+painting itself (a walker, snow, petals, leaves and fireflies are added to it).
 """
 
 import json
@@ -46,6 +48,8 @@ KEYS = ("name", "kind", "polygon", "box", "amount", "speed", "anchor", "pivot", 
 TINTS = {"petals": ("#ffc4d8", "#ffe3ec", "#ff9fbd"), "leaves": ("#9cc44a", "#c9b347", "#e2963a", "#6fa63a"),
          "snow": ("#ffffff", "#e9f2ff"), "fireflies": ("#fff0a0", "#dcff94"),
          "sparkles": ("#fff3bd", "#ffffff", "#c9ecff")}
+CAST = ("character", "walker")                  # people of the painting and visitors to it: cast.py
+KINDS += CAST
 
 
 # ------------------------------------------------------------------ the spec
@@ -67,8 +71,9 @@ def _numbers(value, count):
                       for v in value)
 
 
-def validate(spec):
-    """Fill defaults, check names and numbers. Returns a new dict; every region gets a polygon."""
+def validate(spec, folder=None):
+    """Fill defaults, check names and numbers. Returns a new dict; every region gets a polygon.
+    Files a region names (a walker's picture) are looked for from folder."""
     if not isinstance(spec, dict):
         raise ValueError('a living spec is a JSON object: {"size": [width, height], "regions": [...]}')
     size = spec.get("size")
@@ -92,6 +97,10 @@ def validate(spec):
         if name in names:
             raise ValueError(f"{where}: two regions have this name")
         names.add(name)
+        if kind in CAST:                               # their own keys and checks
+            from . import cast
+            regions.append(cast.validate({**r, "name": name, "kind": kind}, where, (w, h), folder))
+            continue
         unknown = [k for k in r if k not in KEYS and not k.startswith("_") and k not in ("note", "comment")]
         if unknown:
             raise ValueError(f"{where}: unknown key {unknown[0]!r}; the keys are {', '.join(KEYS)}")
@@ -140,7 +149,7 @@ def load(path):
         spec = read_json(Path(path).read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         raise ValueError(f"{path} is not valid JSON (line {error.lineno}: {error.msg})") from None
-    return validate(spec)
+    return validate(spec, Path(path).parent)
 
 
 # ------------------------------------------------------------------ pixels
@@ -282,6 +291,7 @@ class _Mover:
 
     layer = 1
     note = None
+    adds = False                        # something added to the picture (a walker), not a part of it
 
     def __init__(self, rgba, region, duration):
         H, W = rgba.shape[:2]
@@ -890,6 +900,9 @@ class _Particles(_Mover):
 
 def _make(rgba, region, duration):
     kind = region["kind"]
+    if kind in CAST:
+        from . import cast
+        return cast.make(rgba, region, duration)
     maker = {"float": _Object, "spin": _Object, "glow": _Glow, "particles": _Particles}.get(kind, _Warp)
     return maker(rgba, region, duration)
 
@@ -907,7 +920,10 @@ def _stage(rgba, spec, seconds, fps):
                          f"{size[0]}x{size[1]}: correct \"size\" and the coordinates")
     count = max(2, int(round(seconds * fps)))
     movers = sorted((_make(rgba, r, count / fps) for r in spec["regions"]), key=lambda m: m.layer)
-    touched = [m.window for m in movers if isinstance(m, _Object)]
+    if any(m.kind in CAST for m in movers):            # one stage for all of them: they hide each other
+        from . import cast
+        cast.join(rgba, movers)
+    touched = [m.window for m in movers if isinstance(m, _Object) or m.kind in CAST]
     for m in movers:
         if isinstance(m, _Warp):                       # read the painting, or what earlier movers made of it
             if not any(_overlap(m.window, other, m.margin) for other in touched):
@@ -961,7 +977,8 @@ def reach(rgba, spec, seconds=4.0, fps=12):
 
 COLOURS = {"water": (30, 110, 240), "foliage": (20, 150, 60), "flame": (240, 90, 20), "glow": (240, 190, 0),
            "smoke": (110, 110, 130), "cloud": (90, 170, 230), "cloth": (210, 40, 90), "float": (150, 60, 220),
-           "spin": (0, 150, 150), "particles": (230, 80, 190)}
+           "spin": (0, 150, 150), "particles": (230, 80, 190),
+           "character": (214, 40, 40), "walker": (96, 82, 20)}
 
 
 def overlay(rgba, spec=None, path=None, crop=None, min_side=1200):
@@ -994,6 +1011,9 @@ def overlay(rgba, spec=None, path=None, crop=None, min_side=1200):
     movers = _stage(rgba, spec, 4.0, 12)[0] if spec else []
     for m in movers:
         colour = COLOURS[m.kind]
+        if m.kind in CAST:
+            m.sketch(d, at, colour)
+            continue
         points = [at(x, y) for x, y in m.region["polygon"]]
         d.polygon(points, fill=colour + (36,))
         d.line(points + points[:1], fill=colour + (255,), width=2)
@@ -1045,6 +1065,11 @@ STARTER = """\
 //   "flame" is for open fire; a lamp or lantern keeps its shape with "glow".
 // Optional: "amount" (1 normal, 0.5 gentler), "speed" (1 normal, -1 the other way),
 //   "anchor" (the side that is held: bottom, top, left, right, none), "color": "#rrggbb".
+// "character" is someone painted in the picture, who then breathes and blinks: trace it closely.
+//   "rig" names its parts (name, polygon, pivot) and eyes in picture pixels, "moves" turns parts,
+//   "clip" is idle (the default) or another clip of `animate`, such as wave or cheer.
+// "walker" is a separate painting of a character (a file beside this one) that walks "path", [x and y
+//   of its feet, height] points, there and back once a loop; "front" polygons are drawn over it.
 {{
  "size": [{w}, {h}],
  "regions": [
@@ -1059,6 +1084,8 @@ STARTER = """\
   // {{"name": "balloon", "kind": "float", "polygon": [[{a}, {d}], [{b}, {d}], [{b}, {e}], [{a}, {e}]]}},
   // {{"name": "mill", "kind": "spin", "polygon": [[{a}, {d}], [{b}, {d}], [{b}, {e}]], "pivot": [{a}, {e}]}},
   // {{"name": "petals", "kind": "particles", "style": "petals", "box": [{a}, {g}, {c}, {e}], "count": 20}},
+  // {{"name": "friend", "kind": "character", "polygon": [[{q}, {d}], [{c}, {d}], [{c}, {e}], [{q}, {e}]], "clip": "idle", "rig": {{"parts": [{{"name": "head", "pivot": [{q}, {e}], "polygon": [[{q}, {d}], [{c}, {d}], [{c}, {e}]]}}]}}, "moves": [{{"part": "head", "swing": 5}}]}},
+  // {{"name": "visitor", "kind": "walker", "picture": "walker.png", "path": [[{a}, {f}, {s}], [{b}, {f}, {s}]], "front": [[[{a}, {f}], [{a}, {e}], [{b}, {f}]]]}},
  ]
 }}
 """
@@ -1068,7 +1095,8 @@ def starter(size, picture="scene.png"):
     """The text of a new spec: nothing moving yet, one commented example of every kind."""
     w, h = size
     return STARTER.format(picture=picture, w=w, h=h, a=w // 8, b=w // 3, c=w * 7 // 8, d=h // 3, e=h * 2 // 3,
-                          f=h * 7 // 8, g=h // 10, s=max(2, min(w, h) // 4), t=max(2, min(w, h) // 8))
+                          f=h * 7 // 8, g=h // 10, s=max(2, min(w, h) // 4), t=max(2, min(w, h) // 8),
+                          q=w * 5 // 8)
 
 
 def check(rgba, spec, seconds=4.0, fps=12):
@@ -1097,7 +1125,7 @@ def check(rgba, spec, seconds=4.0, fps=12):
         problems.append("there are no regions: nothing moves")
     for m in movers:
         m.cut(allowed)[...] |= m.reach
-        if m.kind == "particles" and m.style != "sparkles":
+        if m.adds or (m.kind == "particles" and m.style != "sparkles"):
             m.cut(falling)[...] |= m.reach
         else:
             m.cut(others)[...] |= m.reach

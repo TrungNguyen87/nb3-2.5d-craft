@@ -347,7 +347,10 @@ class Commands(unittest.TestCase):
                 self.run_command('init', picture)
             every = starter.read_text().replace('  // {', '  {')              # all examples switched on
             (folder / 'every.json').write_text(every)
-            self.assertEqual(len(living.load(folder / 'every.json')['regions']), 11)
+            self.assertEqual(len(living.load(folder / 'every.json')['regions']), 13)
+            friend = Image.new('RGBA', (40, 60), (0, 0, 0, 0))                 # the walker the example names
+            ImageDraw.Draw(friend).ellipse((8, 4, 32, 58), fill=(120, 70, 160, 255))
+            friend.save(folder / 'walker.png')
             self.run_command('overlay', picture, '--spec', folder / 'every.json', '-o', folder / 'o.png')
             with Image.open(folder / 'o.png') as shown:
                 self.assertGreaterEqual(shown.width, 1200)
