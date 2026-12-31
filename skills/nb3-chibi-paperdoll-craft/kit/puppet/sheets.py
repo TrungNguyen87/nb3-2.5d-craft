@@ -2,7 +2,9 @@
 
     chibi.py sheets cut <sheet.png>     one transparent PNG per object (and its floor shadow), an anchor
                                         where it touches the ground, props.json and a labelled preview.png
-    chibi.py sheets check <folder>      cut off at the sheet edge, merged objects, too small, halo left over
+    chibi.py sheets check <folder>      cut off at the sheet edge, merged objects, too small, halo left over,
+                                        backdrop left inside a prop
+    chibi.py sheets fix <folder> <prop> clear a gap that stayed filled, or bring back paint that was cut away
     chibi.py sheets animate <folder>    bounce, float, sway, spin, pulse (a single prop.png works too)
 
 The sheet is painted on flat white or flat magenta. A prop is made of the sheet's own pixels: nothing is
@@ -12,6 +14,7 @@ adds glows and living flames; {"size": [w, h]} is already a whole rig.
 
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
 from . import export, matte, motion, rig as rigs
-from .cli import clip_list, names as split_names
+from .cli import clip_list, names as split_names, patch_sheet, point
 from .puppet import Puppet
 
 SOLID, FAINT = 128, 20          # alpha levels: the body of a thing, and anything painted at all
@@ -557,6 +560,13 @@ def save(folder, props, info, names=(), sheet=None):
                         "size": [w, h], "anchor": prop["anchor"], "box": prop["box"],
                         "pieces": prop["pieces"], "edges": prop["edges"], "method": prop["method"]})
     manifest = {"sheet": Path(sheet).name if sheet is not None else None, **info, "props": entries}
+    if sheet is not None:
+        try:
+            way = Path(os.path.relpath(sheet, folder)).as_posix()
+        except ValueError:                                  # another drive: nothing to write down
+            way = ""
+        if way and way.count("../") <= 2:                   # not a walk through someone's whole disk
+            manifest["sheet_file"] = way
     (folder / MANIFEST).write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
     preview(folder, manifest).save(folder / "preview.png")
     return manifest
@@ -643,6 +653,121 @@ def icons(folder, sizes):
             written.append(folder / "icons" / f"{entry['name']}_{size}.png")
             Image.fromarray(matte.resize(square, (size, size)), "RGBA").save(written[-1])
     return written
+
+
+def find_sheet(folder, manifest, given=None):
+    """The painted sheet a folder was cut from, as (rgb, backdrop field, noise). None if it cannot be found."""
+    folder = Path(folder)
+    if given:
+        places = [Path(given)]
+        if not places[0].is_file():
+            raise FileNotFoundError(f"no picture at {given}")
+    else:
+        name, way = manifest.get("sheet"), manifest.get("sheet_file")
+        places = ([folder / way] if way else []) + ([folder.parent / name, folder / name, Path(name)] if name else [])
+    for place in places:
+        if not place.is_file():
+            continue
+        with Image.open(place) as picture:
+            fits = list(picture.size) == manifest.get("sheet_size")
+        if not fits:
+            if given:
+                raise ValueError(f"{place} is not the sheet of this folder: its size is another")
+            continue
+        rgb, alpha = matte.load_rgba(place)
+        if alpha is not None and (alpha < 250 / 255.0).mean() > 0.01:
+            return None                                     # see-through: there was no backdrop to leave
+        field = matte.fit_backdrop(rgb)[0]
+        ring = np.abs(rgb - field).max(axis=2)[matte._ring(*rgb.shape[:2])]
+        noise = float(np.percentile(ring[ring <= 24], 99)) if (ring <= 24).any() else 8.0
+        return rgb, field, noise
+    return None
+
+
+def _on_sheet(sheet, entry, figure, margin=16):
+    """A prop's own patch of the sheet: (rgb, field, the prop laid on it, where its corner (0, 0) is)."""
+    rgb, field, _ = sheet
+    H, W = rgb.shape[:2]
+    x0, y0, x1, y1 = entry["box"]
+    a, b, c, d = max(0, x0 - margin), max(0, y0 - margin), min(W, x1 + margin), min(H, y1 + margin)
+    laid = np.zeros((d - b, c - a, 4), np.uint8)
+    left, top = x0 - a, y0 - b
+    part = figure[max(0, -top):d - b - top, max(0, -left):c - a - left]
+    laid[max(0, top):max(0, top) + part.shape[0], max(0, left):max(0, left) + part.shape[1]] = part
+    return rgb[b:d, a:c], field[b:d, a:c], laid, (left, top)
+
+
+def left_inside(folder, manifest, sheet):
+    """{prop name: (keyed, [(x, y), ...])}: backdrop colour still inside a prop, in the prop's own pixels."""
+    found = {}
+    for entry in manifest["props"]:
+        crop, under, laid, (left, top) = _on_sheet(sheet, entry, _picture(Path(folder) / entry["image"]))
+        keyed, points = matte.leftovers(crop, under, laid, sheet[2], least=6)
+        points = [(x - left, y - top) for x, y in points]
+        if points:
+            found[entry["name"]] = (keyed, points)
+    return found
+
+
+def fix(folder, name, open_at=(), keep_at=(), sheet=None):
+    """Clear a gap that stayed filled, or bring back paint that was cut away, in one prop. Only the spot
+    asked for changes. Returns (pixels cleared, pixels brought back)."""
+    folder = Path(folder)
+    manifest = read_manifest(folder)
+    entry = next((e for e in manifest["props"] if e["name"] == name), None)
+    if entry is None:
+        raise ValueError(f"no prop called {name!r} in {folder}: there are "
+                         f"{', '.join(e['name'] for e in manifest['props'])}")
+    if not open_at and not keep_at:
+        raise ValueError("say where: --open X,Y on backdrop that stayed, --keep X,Y on paint that went")
+    found = find_sheet(folder, manifest, sheet)
+    if found is None:
+        raise FileNotFoundError("the sheet this folder was cut from is not there (or has no backdrop): "
+                                "name it with --sheet")
+    figure = _picture(folder / entry["image"])
+    crop, under, laid, (left, top) = _on_sheet(found, entry, figure)
+    h, w = crop.shape[:2]
+    open_at = [(int(round(x)), int(round(y))) for x, y in open_at]
+    keep_at = [(int(round(x)), int(round(y))) for x, y in keep_at]
+    for x, y in open_at + keep_at:
+        if not (0 <= x < entry["size"][0] and 0 <= y < entry["size"][1]):
+            raise ValueError(f"{x},{y} is not on {name}.png, which is {entry['size'][0]}x{entry['size'][1]}")
+    method = "drawn" if entry.get("method") == "drawn" else "studio"
+    again = matte.separate(crop, shadows=False, method=method, face=False,
+                           open_at=[(x + left, y + top) for x, y in open_at],
+                           keep_at=[(x + left, y + top) for x, y in keep_at])["figure"]
+    if method != entry.get("method") and entry.get("method") != "already transparent" \
+            and np.ptp(under.reshape(-1, 3).mean(axis=0)) >= 80:
+        _despill(again, under.reshape(-1, 3).mean(axis=0))
+
+    def spot(mask, x, y, what):
+        labels = ndimage.label(mask, structure=EIGHT)[0]
+        near = labels[max(0, y + top - 3):y + top + 4, max(0, x + left - 3):x + left + 4]
+        if not near.any():
+            raise ValueError(f"nothing at {x},{y} to {what}")
+        here = labels[min(y + top, h - 1), min(x + left, w - 1)] or np.bincount(near[near > 0]).argmax()
+        return ndimage.binary_dilation(labels == here, iterations=3)
+
+    cleared = brought = 0
+    new = laid.copy()
+    backdrop = np.abs(crop - under).max(axis=2) <= max(14.5, 2.5 * min(max(found[2] + 2.0, 4.0), 14.0))
+    for x, y in open_at:
+        region = spot(backdrop & (laid[..., 3] > SOLID), x, y, "clear: no backdrop colour is left there")
+        lower = region & (again[..., 3] < new[..., 3])
+        cleared += int((lower & (again[..., 3] <= SOLID)).sum())
+        new[lower] = again[lower]
+    for x, y in keep_at:
+        region = spot((again[..., 3] > SOLID) & (laid[..., 3] <= SOLID), x, y, "bring back")
+        higher = region & (again[..., 3] > new[..., 3])
+        brought += int((higher & (again[..., 3] > SOLID)).sum())
+        new[higher] = again[higher]
+
+    part = new[max(0, top):top + figure.shape[0], max(0, left):left + figure.shape[1]]
+    figure[max(0, -top):max(0, -top) + part.shape[0], max(0, -left):max(0, -left) + part.shape[1]] = part
+    Image.fromarray(figure, "RGBA").save(folder / entry["image"])
+    preview(folder, manifest).save(folder / "preview.png")
+    (folder / "check.json").unlink(missing_ok=True)
+    return cleared, brought
 
 
 def looks_merged(alpha, typical_height=None):
@@ -869,7 +994,27 @@ def run_cut(args):
 def run_check(args):
     folder = Path(args.folder)
     problems = check(folder)
-    report = {"problems": [{"prop": name, "problem": line} for name, line in problems]}
+    manifest = read_manifest(folder)
+    sheet = find_sheet(folder, manifest, args.sheet)
+    looks = []
+    (folder / "patches.png").unlink(missing_ok=True)
+    if sheet is None and manifest.get("background"):
+        print("note: the sheet is not there, so backdrop left inside a prop was not looked for (--sheet)")
+    elif sheet is not None:
+        for name, (keyed, points) in left_inside(folder, manifest, sheet).items():
+            if keyed:
+                problems.append((name, "backdrop colour is left inside: sheets fix " + args.folder + " " +
+                                 name + " " + " ".join(f"--open {x},{y}" for x, y in points[:8])))
+            else:
+                looks += [(name, x, y) for x, y in points[:8]]
+    if looks:
+        boxes = {e["name"]: e["box"] for e in manifest["props"]}
+        patch_sheet(sheet[0], [(x + boxes[n][0], y + boxes[n][1]) for n, x, y in looks[:40]],
+                    labels=[f"{n}  --open {x},{y}" for n, x, y in looks[:40]]).save(folder / "patches.png")
+        print(f"look: {len(looks)} patch(es) of backdrop colour are inside props. See {folder}/patches.png: for "
+              f"each one that is a gap, not paint, run `sheets fix {args.folder} NAME --open X,Y` with its values.")
+    report = {"problems": [{"prop": name, "problem": line} for name, line in problems],
+              "look": [{"prop": n, "open": [x, y]} for n, x, y in looks]}
     (folder / "check.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     for name, line in problems:
         print(f"problem: {name}: {line}")
@@ -884,6 +1029,13 @@ def run_icons(args):
         raise ValueError("--sizes are pixels from 8 to 1024, comma separated")
     written = icons(args.folder, sizes)
     print(f"wrote {len(written)} icon(s) to {Path(args.folder) / 'icons'}. LOOK at them at their own size.")
+    return 0
+
+
+def run_fix(args):
+    cleared, brought = fix(args.folder, args.name, args.open, args.keep, args.sheet)
+    print(f"{args.name}: {cleared} pixel(s) cleared, {brought} brought back. LOOK at {args.folder}/preview.png "
+          f"and at {args.name}.png over a dark colour.")
     return 0
 
 
@@ -915,7 +1067,7 @@ def run_animate(args):
 def add_cli(sub):
     parser = sub.add_parser("sheets", help="cut a sheet of painted props into game props and make them move")
     parser.set_defaults(run=lambda args: parser.print_help() or 0)
-    inner = parser.add_subparsers(dest="sheets_command", metavar="cut|check|animate|icons|preview")
+    inner = parser.add_subparsers(dest="sheets_command", metavar="cut|check|fix|animate|icons|preview")
 
     p = inner.add_parser("cut", help="one transparent PNG per object, with shadow, anchor and manifest")
     p.add_argument("sheet", help="a picture with several objects on flat white or flat magenta")
@@ -932,7 +1084,18 @@ def add_cli(sub):
     p = inner.add_parser("check", help="cut off, merged, too small, or a halo left over")
     p.add_argument("folder", help="a folder written by sheets cut")
     p.add_argument("--strict", action="store_true", help="exit 1 when there are problems")
+    p.add_argument("--sheet", help="the sheet it was cut from, if it has moved")
     p.set_defaults(run=run_check)
+
+    p = inner.add_parser("fix", help="clear a gap that stayed filled, or bring back paint, in one prop")
+    p.add_argument("folder", help="a folder written by sheets cut")
+    p.add_argument("name", help="the prop")
+    p.add_argument("--open", action="append", default=[], type=point, metavar="X,Y",
+                   help="a point on backdrop that stayed, in the prop's own pixels (repeat for more)")
+    p.add_argument("--keep", action="append", default=[], type=point, metavar="X,Y",
+                   help="a point on pale paint that was cut away (repeat for more)")
+    p.add_argument("--sheet", help="the sheet it was cut from, if it has moved")
+    p.set_defaults(run=run_fix)
 
     p = inner.add_parser("icons", help="square icons of the props, at the sizes a game wants")
     p.add_argument("folder", help="a folder written by sheets cut")

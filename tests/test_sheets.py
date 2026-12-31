@@ -260,6 +260,48 @@ class OtherSheets(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
+    def test_a_filled_gap_is_listed_and_one_spot_of_a_prop_can_be_fixed(self):
+        picture = shaded(240, 200, [], [("rectangle", (60, 40, 180, 160), BROWN),
+                                        ("rectangle", (110, 90, 120, 100), (255, 255, 255))])
+        Image.fromarray(picture).save(self.root / "sheet.png")
+        folder = self.root / "props"
+        code, said = quietly(cli.main, ["sheets", "cut", str(self.root / "sheet.png"), "-o", str(folder)])
+        self.assertEqual(code, 0, said)
+        entry = sheets.read_manifest(folder)["props"][0]
+        x0, y0 = entry["box"][:2]
+
+        def prop():
+            return np.array(Image.open(folder / "prop_01.png").convert("RGBA"))
+
+        before = prop()
+        code, said = quietly(cli.main, ["sheets", "check", str(folder)])
+        self.assertIn("look:", said)
+        look = json.loads((folder / "check.json").read_text(encoding="utf-8"))["look"]
+        self.assertEqual(len(look), 1, said)
+        x, y = look[0]["open"]
+        self.assertTrue(110 <= x + x0 < 120 and 90 <= y + y0 < 100, look)
+        self.assertTrue((folder / "patches.png").is_file())
+        code, said = quietly(cli.main, ["sheets", "fix", str(folder), "prop_01", "--open", f"{x},{y}"])
+        self.assertEqual(code, 0, said)
+        after = prop()
+        self.assertEqual(int(on_sheet(entry, after, 115, 95)[3]), 0, "the gap stayed filled")
+        ys, xs = np.nonzero((before != after).any(axis=2))
+        self.assertTrue(105 <= xs.min() + x0 and xs.max() + x0 < 125 and 85 <= ys.min() + y0
+                        and ys.max() + y0 < 105, "paint away from the spot changed")
+        code, said = quietly(cli.main, ["sheets", "check", str(folder)])
+        self.assertEqual(json.loads((folder / "check.json").read_text(encoding="utf-8"))["look"], [], said)
+        self.assertFalse((folder / "patches.png").is_file())
+        holed = after.copy()                                  # paint that went missing comes back
+        holed[65 - y0:75 - y0, 140 - x0:150 - x0, 3] = 0
+        Image.fromarray(holed, "RGBA").save(folder / "prop_01.png")
+        code, said = quietly(cli.main, ["sheets", "fix", str(folder), "prop_01", "--keep", f"{145 - x0},{70 - y0}"])
+        self.assertEqual(code, 0, said)
+        np.testing.assert_array_equal(prop(), after)
+        for bad in (["--open", "3,3"], ["--open", "900,900"], []):
+            code, said = quietly(cli.main, ["sheets", "fix", str(folder), "prop_01"] + bad)
+            self.assertEqual(code, 2, said)
+            self.assertIn("error:", said)
+
     def test_magenta_sheet_keeps_shadows_out_of_the_figure(self):
         props, info = sheets.cut(paint((255, 0, 255)))
         self.assertEqual(len(props), 5)

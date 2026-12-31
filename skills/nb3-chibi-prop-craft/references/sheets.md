@@ -35,6 +35,7 @@ art/props/
   props.json         the list of props
   preview.png        look at this
   check.json         written by sheets check
+  patches.png        written by sheets check: spots to look at
   anim/              written by sheets animate
 ```
 
@@ -64,6 +65,7 @@ art/props/
 | `pieces` | how many separate painted parts were kept as one prop |
 | `edges` | sheet edges the object touches; it is probably cut off there |
 | `method` | how it was cut: `studio`, `drawn`, `studio+drawn` or `already transparent` |
+| `sheet_file` | the way from this folder to the sheet, when they are close |
 
 **In a game.** To stand a prop on the floor point (X, Y), put the top left corner of the PNG at (X - anchor x, Y - anchor y). Draw the shadow there first, then the prop. To lay the props out as on the sheet, put each at the left and top of its `box`.
 
@@ -101,14 +103,15 @@ It writes `check.json`. With `--strict` it exits with 1 when there is a problem,
 | only 21x21 px: too small | a speck or a loose bit became a prop | cut again with a bigger `--gap`, or repaint |
 | looks like two objects touching | two things came out as one | see [one object or two](#one-object-or-two) |
 | halo left over | backdrop colour stays on the outline | zoom in; `--bg`, or a flat backdrop |
+| backdrop colour is left inside | a gap stayed filled | run the `sheets fix` it prints |
 
-It does not find a hole in pale paint, a scrap of a neighbour's shadow or a wrong anchor. Look.
+On a white or grey backdrop a gap and a highlight measure the same, so for those it says `look:` and writes `patches.png`, each spot close up with its `--open` value. It does not find a hole in pale paint, a scrap of a neighbour's shadow or a wrong anchor. Look.
 
 ## Fix one prop
 
-Both fixes use only the sheet's own pixels. A new `sheets cut` into the same folder undoes them.
+`sheets fix` changes one spot of one prop, using only the sheet's own pixels. A new `sheets cut` into the same folder undoes it.
 
-The `box` in `props.json` is the rectangle of the prop on the sheet. It has the same pixels as `<name>.png`, so a point read off the PNG means the same in both. To read points, draw its grid (a prop listed in `props.json` needs no rig file):
+The points are pixels of `<name>.png`. `sheets check` prints them for backdrop left inside a prop. To read one yourself, draw the grid (a prop listed in `props.json` needs no rig file):
 
 ```bash
 python3 $S/scripts/chibi.py overlay art/props/shield.png
@@ -116,7 +119,21 @@ python3 $S/scripts/chibi.py overlay art/props/shield.png
 
 It writes `shield_overlay.png`. Add `--crop 80,180,240,240` to zoom in.
 
-**A hole or see-through patch inside the outline.** Take that paint back from the sheet. Put the `box` in `crop` and draw a polygon around the hole:
+**Backdrop left inside a loop or between bars.** A point inside the leftover, repeated for more:
+
+```bash
+python3 $S/scripts/chibi.py sheets fix art/props staff --open 51,116
+```
+
+**A hole or see-through patch in pale paint.** A point on the missing paint brings back the pale area round it, up to its outline:
+
+```bash
+python3 $S/scripts/chibi.py sheets fix art/props shield --keep 160,200
+```
+
+Then look at `preview.png`, which is drawn again, and at the prop over a dark colour. The command needs the sheet where it was; if it has moved, add `--sheet art/sheet.png`.
+
+Where the outline is too faint to hold `--keep`, take the paint back with a polygon. Put the `box` from `props.json` in `crop`:
 
 ```bash
 python3 -c "
@@ -130,31 +147,11 @@ prop.save('art/props/shield.png')
 "
 ```
 
-The numbers are an example. Everything inside the polygon comes back as painted and solid, so keep it off the backdrop.
-
-**Backdrop left inside a loop.** Cut the `box` again by itself, with a point inside the leftover. This needs a `box` that lies inside the sheet.
-
-```bash
-python3 -c "from PIL import Image; Image.open('art/sheet.png').crop((1164, 477, 1235, 789)).save('art/fix.png')"
-```
-
-```bash
-python3 $S/scripts/chibi.py cutout art/fix.png -o art/fix --open 51,116
-```
-
-Look at `art/fix/preview.png`: a neighbour's shadow inside the box comes along. If it is clean, take the figure:
-
-```bash
-cp art/fix/figure.png art/props/staff.png
-```
-
-After either fix, draw the preview again:
-
 ```bash
 python3 $S/scripts/chibi.py sheets preview art/props
 ```
 
-`cutout` also has `--keep X,Y` for pale paint: one point brings back the pale area round it, up to its outline. Where the outline is too faint to hold it, use the polygon.
+The numbers are an example. Everything inside the polygon comes back as painted and solid, so keep it off the backdrop.
 
 ## Icons
 

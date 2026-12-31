@@ -810,7 +810,7 @@ def halo_check(rgba, bg_hex):
     return float((edge & near).sum()) / float(edge.sum())
 
 
-def leftovers(rgb, field, figure, noise):
+def leftovers(rgb, field, figure, noise, least=None):
     """Backdrop colour still opaque inside a cut and walled in by contrast: gaps the cut may have taken
     for paint. Returns (keyed, [(x, y), ...]), largest first, each point as deep in its patch as it can be.
 
@@ -823,7 +823,7 @@ def leftovers(rgb, field, figure, noise):
     near = 12.0 if keyed else 2.5 * min(max(noise + 2.0, 4.0), 14.0)
     labels, count = ndimage.label((away <= near) & (figure[..., 3] > 200))
     sizes, boxes = np.bincount(labels.ravel()), ndimage.find_objects(labels)
-    least = 8 if keyed else max(24, 4e-5 * h * w)
+    least = least or (8 if keyed else max(24, 4e-5 * h * w))
     found = []
     for i in range(1, count + 1):
         if sizes[i] < least:

@@ -108,7 +108,7 @@ Then **open `art/props/preview.png`**: one object in each box, the right name on
 python3 $S/scripts/chibi.py sheets check art/props
 ```
 
-It lists props cut off by the edge of the sheet, very small ones, two objects that seem to touch and backdrop left on an outline.
+It lists props cut off by the edge of the sheet, very small ones, two objects that seem to touch and backdrop left on an outline or inside a prop. **Where it says `look:`, open `art/props/patches.png`** and clear the spots that are gaps.
 
 ### 3. Fix what is wrong
 
@@ -117,8 +117,8 @@ It lists props cut off by the edge of the sheet, very small ones, two objects th
 | two objects in one box, with space between them | cut again with `--gap N`, `N` a bit smaller than the space in pixels |
 | one object in two boxes (sparks, steam, a loose part) | cut again with `--gap N`, `N` a bit bigger than the space |
 | two objects that touch or overlap | no number separates them: get a sheet with space between |
-| a hole or a see-through patch in pale paint | new art: paint it on magenta. Their art: [give the paint back](references/sheets.md#fix-one-prop) |
-| backdrop left inside a loop of ribbon or a handle | [fix one prop](references/sheets.md#fix-one-prop) with `--open` |
+| a hole or a see-through patch in pale paint | new art: paint it on magenta. Their art: [`sheets fix`](references/sheets.md#fix-one-prop) `art/props NAME --keep X,Y` |
+| backdrop left inside a loop of ribbon or a handle, or between bars | [`sheets fix`](references/sheets.md#fix-one-prop) `art/props NAME --open X,Y` |
 | the yellow cross in a strange place | set the [anchor](references/sheets.md#anchors) |
 
 ### 4. Make them move

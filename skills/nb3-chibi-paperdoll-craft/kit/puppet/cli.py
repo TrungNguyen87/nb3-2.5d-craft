@@ -77,7 +77,7 @@ def on_dark_and_checker(figure):
     return Image.fromarray(np.concatenate([light, dark], axis=1 if h >= w else 0))
 
 
-def patch_sheet(rgb, points, across=4, side=240):
+def patch_sheet(rgb, points, across=4, side=240, labels=None):
     """The picture close up around each point, each labelled with the option that would clear it."""
     rows = (len(points) + across - 1) // across
     sheet = Image.new("RGB", (across * (side + 8), rows * (side + 28)), (38, 44, 66))
@@ -91,7 +91,7 @@ def patch_sheet(rgb, points, across=4, side=240):
         for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):          # ticks that leave the spot itself bare
             draw.line((left + mid + 10 * ox, top + mid + 10 * oy, left + mid + 24 * ox, top + mid + 24 * oy),
                       fill=(0, 90, 255), width=3)
-        draw.text((left + 6, top + side + 8), f"--open {x},{y}", fill=(255, 255, 255))
+        draw.text((left + 6, top + side + 8), labels[i] if labels else f"--open {x},{y}", fill=(255, 255, 255))
     return sheet
 
 
