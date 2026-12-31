@@ -1,4 +1,4 @@
-<p align="center"><img src="./docs/home/scene.webp" width="100%" alt="A small painted chibi with a lantern walks along a plank walkway past a cottage, a pink tree and a market stall, and back again. Sky, hills and town slide at different speeds"></p>
+<p align="center"><img src="./docs/home/scene.webp" width="100%" alt="A painted bunny with a bunch of flowers walks along a plank walkway, past a cottage and a pink tree, to greet a little brass robot, and back again. Sky, hills and town slide at different speeds"></p>
 
 <h1 align="center">Make a still chibi painting move.</h1>
 
@@ -21,7 +21,7 @@ Every picture on this page was made from the [sample art](./samples) in this rep
 
 ## 1. Characters
 
-<p align="center"><img src="./docs/home/character.webp" width="100%" alt="Four panels: the still painting, then the same character walking, jumping, and lifting its lantern in a burst of stars"></p>
+<p align="center"><img src="./docs/home/character.webp" width="100%" alt="Four panels: the still painting of a small brass robot, then the same painting walking, jumping and casting in a burst of stars"></p>
 
 <p align="center">Left, the painting. Then the same painting walking, jumping and casting.</p>
 
@@ -40,7 +40,7 @@ The rig is a small text file: the parts, where each one turns, the eyes, the lig
 
 ## 2. 3D figures
 
-<p align="center"><img src="./docs/home/turntable.webp" width="70%" alt="Two sample figures turning a little to each side: the lantern traveller and a small brass robot"></p>
+<p align="center"><img src="./docs/home/turntable.webp" width="70%" alt="The two sample figures turning a little to each side: a bunny with flowers and a small brass robot"></p>
 
 The same painting, pushed out into depth. You get a textured model (`.glb`) and one HTML page where you drag to turn it.
 
@@ -52,7 +52,7 @@ The same painting, pushed out into depth. You get a textured model (`.glb`) and 
 
 ## 3. Places
 
-<p align="center"><img src="./docs/home/phones.webp" width="100%" alt="Three phone screens of the sample town: talking with a bunny neighbour, a postcard just caught, talking with a little robot under a mushroom house"></p>
+<p align="center"><img src="./docs/home/phones.webp" width="100%" alt="Three phone screens of the sample town: talking with a little robot neighbour, walking past the market stall, a postcard just caught by a cottage"></p>
 
 Painted layers, from far to near (sky, hills, town, plank walkway, front leaves), become one web page.
 
@@ -79,8 +79,6 @@ The glow, the swinging leaves and the bird above take a few lines of rig file ea
 → [Prop skill](./skills/nb3-chibi-prop-craft/SKILL.md) · [sheets and rig files](./skills/nb3-chibi-prop-craft/references/sheets.md)
 
 ## 5. Paper doll
-
-<p align="center"><img src="./docs/home/outfits.webp" width="100%" alt="One chibi body walking in five outfits: bare, wizard, wanderer, guard and battlemage"></p>
 
 One body painting. Hats, capes, staffs, shields and clothes are painted one by one and placed with a few numbers. Every outfit gets the same clips. With nothing on, you see the body painting.
 
@@ -148,28 +146,22 @@ git clone https://github.com/TrungNguyen87/nb3-2.5d-craft
 python3 -m pip install -r nb3-2.5d-craft/requirements.txt
 ```
 
-Make the sample character walk, then watch `try/hero/walk.webp`:
+Make the sample robot walk, then watch `try/robot/walk.webp`:
 
 ```bash
-python3 nb3-2.5d-craft/scripts/chibi.py animate nb3-2.5d-craft/samples/chibi/hero.png --clips idle,walk -o try/hero
+python3 nb3-2.5d-craft/scripts/chibi.py animate nb3-2.5d-craft/samples/chibi/robot.png --clips idle,walk -o try/robot
 ```
 
-Make the 3D figure, then open `try/hero3d/hero.html` and drag:
+Make the 3D figure, then open `try/robot3d/robot.html` and drag:
 
 ```bash
-python3 nb3-2.5d-craft/scripts/chibi.py relief nb3-2.5d-craft/samples/chibi/hero.png -o try/hero3d --turntable 30
+python3 nb3-2.5d-craft/scripts/chibi.py relief nb3-2.5d-craft/samples/chibi/robot.png -o try/robot3d --turntable 30
 ```
 
 Build the town, then open `try/lanternwick/index.html`:
 
 ```bash
 python3 nb3-2.5d-craft/scripts/chibi.py scene build nb3-2.5d-craft/samples/scene/scene.json -o try/lanternwick
-```
-
-See the outfits side by side in `try/matrix.png`:
-
-```bash
-python3 nb3-2.5d-craft/scripts/chibi.py wardrobe matrix nb3-2.5d-craft/samples/wardrobe/wardrobe.json -o try/matrix.png
 ```
 
 Cut the prop sheet, look at `try/props/preview.png`, then make the props move and watch `try/props/anim/`:
@@ -191,7 +183,7 @@ One rule: **a finished painting is never repainted.**
 3. **Move.** Code bends and turns those parts. The figure in each frame is made of the painting's own pixels.
 4. **Rest.** With no movement you get the painting back. The `check` command compares the two.
 
-Measured on the four sample figures: at rest the figure equals the cut-out (one pixel differs, by 1 level of 255). Laid back on its backdrop and shadow, it gives the original file again: identical inside the figure, within 2 levels on the bare backdrop, and off by at most 12 in a few pixels along the outline. These are clean pictures on pure white, the easiest case.
+Measured on the two sample figures: at rest the figure equals the cut-out, pixel for pixel. Laid back on its backdrop and shadow, it gives the original file again: identical inside the figure and within 2 levels of 255 along its outline. A few hundred pixels of bare backdrop are off by up to 6 levels, and the soft floor shadow by up to 12. These are clean pictures on pure white, the easiest case.
 
 Some things are not from the painting:
 
@@ -204,7 +196,7 @@ Where it stops:
 
 | | |
 |---|---|
-| **One view** | A painting has no back. Walking the other way shows it mirrored, so a lantern changes hands. |
+| **One view** | A painting has no back. Walking the other way shows it mirrored, so a held thing changes hands. |
 | **3D** | It is the painting with depth. It is right from the front and convincing only for a small turn. |
 | **Walking** | A figure painted from the front waddles. It cannot stride. |
 | **The rig** | The first guess is often wrong on painted figures: the whole head taken for a hat, no eyes, highlights taken for lights. It has to be corrected. |

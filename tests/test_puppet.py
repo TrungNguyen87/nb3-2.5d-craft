@@ -1098,7 +1098,7 @@ class MendedRig(unittest.TestCase):
             self.assertAlmostEqual(eye["radius"][0], 10, delta=3)
 
     def test_the_samples_get_a_whole_head_and_their_eyes(self):
-        for name in ("chibi/hero.png", "chibi/robot.png", "wardrobe/body.png"):
+        for name in ("chibi/robot.png", "scene/bunny.png"):
             with self.subTest(picture=name):
                 rig, parts = self.guess(name)
                 self.assertNotIn("hat", parts)

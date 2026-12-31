@@ -14,14 +14,11 @@
   {"image": "walkway.png", "depth": 1.0, "y": 390},
   {"image": "front.png", "depth": 1.3, "front": true}
  ],
- "player": {"name": "You", "picture": "../chibi/hero.png", "rig": "../chibi/hero.rig.json", "height": 140, "x": 420},
+ "player": {"name": "You", "picture": "bunny.png", "rig": "bunny.rig.json", "height": 134, "x": 420},
  "residents": [
-  {"name": "Clover", "picture": "npc.png", "rig": "npc.rig.json", "x": 740, "height": 134,
-   "lines": ["Oh, hello! I picked these along the walkway this morning.",
-             "A letter with little wings went by. Did you see it?",
-             "Walk on to the market. The apples are lovely today."]},
-  {"name": "Bolt", "picture": "../chibi/robot.png", "rig": "../chibi/robot.rig.json", "x": 2330, "height": 112,
+  {"name": "Bolt", "picture": "../chibi/robot.png", "rig": "../chibi/robot.rig.json", "x": 760, "height": 112,
    "lines": ["Beep. Wind report: the old mill is turning nicely.",
+             "Beep. A letter with little wings went by. Did you see it?",
              "I wind the lanterns at dusk. Somebody has to."]}
  ],
  "areas": [
@@ -32,6 +29,6 @@
  "flyer": {"image": "postcard.png", "spots": [[1900, 190], [2450, 150], [720, 200]],
            "messages": ["Tea at four by the well. Bring yourself.",
                         "The mill turned all night. Come and see!",
-                        "Your lantern looked lovely from the hill."]},
+                        "I waved to you from the hill. Did you see?"]},
  "particles": [{"style": "petals", "count": 16}]
 }

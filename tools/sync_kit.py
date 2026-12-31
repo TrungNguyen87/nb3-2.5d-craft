@@ -18,10 +18,9 @@ SHARED = ["kit", "scripts", "requirements.txt", "LICENSE",
           "references/style-lock.md", "references/prompts.md", "references/rigging.md",
           "references/motion.md", "references/troubleshooting.md"]
 SKILLS = {
-    "nb3-chibi-scene-craft": ["samples/scene", "samples/chibi/hero.png", "samples/chibi/hero.rig.json",
-                              "samples/chibi/robot.png", "samples/chibi/robot.rig.json"],
+    "nb3-chibi-scene-craft": ["samples/scene", "samples/chibi/robot.png", "samples/chibi/robot.rig.json"],
     "nb3-chibi-prop-craft": ["samples/props"],
-    "nb3-chibi-paperdoll-craft": ["samples/wardrobe"],
+    "nb3-chibi-paperdoll-craft": [],
 }
 # inside these folders of a skill, a file without an original is a leftover
 MIRRORED = ["kit", "scripts", "samples"]

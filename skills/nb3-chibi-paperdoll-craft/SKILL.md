@@ -9,7 +9,7 @@ description: >-
   with Nano Banana 3 (NB3). 纸娃娃、换装、衣服图层、装备、衣柜、给角色换帽子、换武器、一个身体多套衣服、换装后的走路动画。
   Not for one whole character with its own painting (nb3-chibi-character-craft), a walkable scene
   (nb3-chibi-scene-craft) or a sheet of props (nb3-chibi-prop-craft).
-license: MIT for code and text, CC0 1.0 for the sample art (see LICENSE)
+license: MIT (see LICENSE)
 compatibility: Python 3.9+ with numpy, scipy and Pillow; ffmpeg only for MP4. New art needs Nano Banana 3, called by the agent or used in the web. Pictures that already exist need no image model.
 ---
 
@@ -35,7 +35,7 @@ One body is painted once. Each item is painted on its own. The kit cuts the item
 5. **Work in the person's project**, for example in `doll/`. Never write their files into this skill's folder.
 6. **Look at every outfit yourself.** `check` counts pixels. It cannot see a hat over the eyes.
 
-## Try the sample (no image model, no cost)
+## Before you start
 
 `$S` is this skill's folder. Run the commands from the person's project folder; that is where they write.
 
@@ -47,37 +47,7 @@ S=/path/to/nb3-chibi-paperdoll-craft
 python3 -m pip install -r $S/requirements.txt
 ```
 
-```bash
-python3 $S/scripts/chibi.py wardrobe matrix $S/samples/wardrobe/wardrobe.json -o matrix.png
-```
-
-Look at `matrix.png`: the bare body and four outfits side by side.
-
-```bash
-python3 $S/scripts/chibi.py wardrobe place $S/samples/wardrobe/wardrobe.json --outfit battlemage
-```
-
-Look at `battlemage_place.png`: the outfit on a numbered grid, each item outlined with its name and how it moves.
-
-```bash
-python3 $S/scripts/chibi.py wardrobe render $S/samples/wardrobe/wardrobe.json --outfit wizard --clips idle,walk -o anim
-```
-
-Watch `anim/wizard/idle.webp` and `walk.webp`. The `.png` and `.json` beside them are sprite sheets for a game.
-
-**Your own looks from the sample.** Copy it, and add an outfit to `"outfits"` at the end of its `wardrobe.json`:
-
-```bash
-cp -r $S/samples/wardrobe doll
-```
-
-```bash
-python3 $S/scripts/chibi.py wardrobe render doll/wardrobe.json --outfit explorer --clips idle,walk -o doll/anim
-```
-
-Here `"explorer": ["cape", "hat_straw", "staff"]`. `--items cape,hat_straw` tries a set without naming it.
-
-**An item on another body:** copy its PNG, and its entry under `"items"`, into that body's `wardrobe.json`, then `place` it: `at`, `width` and `grip` are pixels of the body it is on.
+There is no ready-made wardrobe to try. Bring a body painting, or have one painted in step 1.
 
 ## Which way?
 
@@ -160,11 +130,15 @@ Paths are relative to the folder of `wardrobe.json`. An outfit is put on in the 
 
 All keys: [wardrobe.md](references/wardrobe.md#item-keys).
 
+**An item on another body:** copy its PNG, and its entry under `"items"`, into that body's `wardrobe.json`, then `place` it: `at`, `width` and `grip` are pixels of the body it is on.
+
 ### 5. Place and adjust
 
 ```bash
 python3 $S/scripts/chibi.py wardrobe place doll/wardrobe.json --outfit wizard -o doll/wizard_place.png
 ```
+
+`--items cape,hat` tries a set without naming it as an outfit.
 
 Look at the picture. Each item has an outline, a cross at its `at` and, if held, its grip circle. The printed line says how it will move, for example `held, swings with arm_right`. Change the numbers and run it again. To read a grip, zoom in on the fist:
 
@@ -227,7 +201,6 @@ With no rig the kit guesses one, and a staff can come out wavy. For a better mod
 |---|---|
 | `scripts/chibi.py` | the launcher: `wardrobe place/render/matrix/check`, also `cutout`, `rig`, `overlay`, `animate`, `relief`; `-h` shows all |
 | `kit/` | the code behind it |
-| `samples/wardrobe/` | a body with its rig, two hats, a cape, a staff, a shield and `wardrobe.json` |
 | `references/wardrobe.md` | every field of `wardrobe.json`, painting, placing, grips, layers, `check` |
 | `references/prompts.md` | prompts for Nano Banana 3 |
 | `references/style-lock.md` | how the look stays the same |

@@ -13,7 +13,7 @@ A wardrobe is a folder with one body painting, its rig, the item paintings and `
 
 Paths are relative to the folder of `wardrobe.json`. An unknown key is an error.
 
-The sample, `samples/wardrobe/wardrobe.json`, with two of its five items:
+For example, a wardrobe with two items (the numbers are pixels of its own body painting):
 
 ```json
 {
@@ -106,7 +106,7 @@ The kit calls a front item cloth when most of it lies on the body, across more t
 - With `"layer": "behind"` nothing is drawn over the item. `check` notes it.
 - No fingers wanted (a shield worn on the outside of the arm): no `grip`; use `"part": "arm_left"`, `"role": "item"` and a `"pivot"`.
 
-The sample shield is set that way:
+A shield set that way:
 
 ```json
 "shield": {"file": "shield.png", "at": [327.5, 754], "part": "arm_left", "role": "item", "pivot": [336, 750]}

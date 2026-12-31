@@ -311,7 +311,7 @@ Set `"ground"` to the row of the floor in the picture. Then `scene preview walk 
 | `kit/puppet/scene.py`, `kit/puppet/living.py` | the scene builder and the living pictures |
 | `kit/scene/` | the page and its script |
 | `samples/scene/` | Lanternwick: five layers, two living files, a neighbour and a postcard |
-| `samples/chibi/` | two more characters that the sample uses, with their rigs |
+| `samples/chibi/` | the robot that the sample uses, with its rig |
 | `references/scene.md` | every key of `scene.json`; what the page does |
 | `references/living.md` | every key and kind of a living file |
 | `references/prompts.md` | prompts for new art |

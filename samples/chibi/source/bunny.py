@@ -1,6 +1,6 @@
-"""Clover, the bunny who sells flowers in the village: samples/scene/npc.png (3/4 view, facing left).
+"""Clover, the bunny who sells flowers in the village: samples/scene/bunny.png (3/4 view, facing left).
 
-    python samples/chibi/source/npc.py [--samples 96] [--scale 0.5] [--out DIR]
+    python samples/chibi/source/bunny.py [--samples 96] [--scale 0.5] [--out DIR]
 Needs Blender as a Python module (pip install bpy); only the sample art uses it.
 """
 import argparse
@@ -329,7 +329,7 @@ def render(out, samples=96, scale=1.0):
     patch = S.smooth01((down - 0.95) / 0.05) * S.smooth01((0.5 - np.abs(across)) / 0.3)
     shadow = np.maximum(shadow, 0.01 * patch)
     picture = studio.on_white(beauty, shadow)
-    studio.save_png(Path(out) / "npc.png", picture)
+    studio.save_png(Path(out) / "bunny.png", picture)
     return picture
 
 

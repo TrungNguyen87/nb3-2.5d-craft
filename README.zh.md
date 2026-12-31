@@ -1,4 +1,4 @@
-<p align="center"><img src="./docs/home/scene.webp" width="100%" alt="一个提着灯笼的手绘 Q 版小人沿着木板路走过小屋、粉色的树和水果摊，再走回来。天空、远山和小镇以不同的速度滑动"></p>
+<p align="center"><img src="./docs/home/scene.webp" width="100%" alt="一只抱着花束的手绘小兔子沿着木板路走过小屋和粉色的树，去跟黄铜小机器人打招呼，再走回来。天空、远山和小镇以不同的速度滑动"></p>
 
 <h1 align="center">让一张静止的 Q 版画动起来。</h1>
 
@@ -21,7 +21,7 @@
 
 ## 1. 人物
 
-<p align="center"><img src="./docs/home/character.webp" width="100%" alt="四格：静止的原画，然后是同一个角色在走路、跳起、举起灯笼放出一圈星光"></p>
+<p align="center"><img src="./docs/home/character.webp" width="100%" alt="四格：黄铜小机器人静止的原画，然后是同一张画在走路、跳起、放出一圈星光"></p>
 
 <p align="center">左边是原画。后面是同一张画在走、在跳、在施法。</p>
 
@@ -40,7 +40,7 @@
 
 ## 2. 3D 手办
 
-<p align="center"><img src="./docs/home/turntable.webp" width="70%" alt="两个样品角色左右微微转动：提灯笼的旅人和黄铜小机器人"></p>
+<p align="center"><img src="./docs/home/turntable.webp" width="70%" alt="两个样品角色左右微微转动：抱花的兔子和黄铜小机器人"></p>
 
 同一张画，按深浅鼓起来。你会得到一个带贴图的模型（`.glb`）和一个网页，拖动就能转。
 
@@ -52,7 +52,7 @@
 
 ## 3. 场景
 
-<p align="center"><img src="./docs/home/phones.webp" width="100%" alt="样品小镇的三张手机画面：和兔子邻居说话、刚接到一张明信片、在蘑菇屋下和小机器人说话"></p>
+<p align="center"><img src="./docs/home/phones.webp" width="100%" alt="样品小镇的三张手机画面：和机器人邻居说话、走过水果摊、在小屋旁刚接到一张明信片"></p>
 
 几层画，从远到近（天空、远山、小镇、木板路、前景叶子），拼成一个网页。
 
@@ -79,8 +79,6 @@
 → [道具技能](./skills/nb3-chibi-prop-craft/SKILL.md) · [道具表和骨架文件](./skills/nb3-chibi-prop-craft/references/sheets.md)
 
 ## 5. 纸娃娃换装
-
-<p align="center"><img src="./docs/home/outfits.webp" width="100%" alt="同一个 Q 版身体穿着五套装束走路：素身、巫师、旅人、卫兵、战斗法师"></p>
 
 身体只画一次。帽子、披风、法杖、盾牌和衣服一件件单独画，填几个数字摆上去。每套装束都能做同样的动作。什么都不穿时，看到的就是身体原画。
 
@@ -148,28 +146,22 @@ git clone https://github.com/TrungNguyen87/nb3-2.5d-craft
 python3 -m pip install -r nb3-2.5d-craft/requirements.txt
 ```
 
-让样品角色走起来，然后打开 `try/hero/walk.webp`：
+让样品机器人走起来，然后打开 `try/robot/walk.webp`：
 
 ```bash
-python3 nb3-2.5d-craft/scripts/chibi.py animate nb3-2.5d-craft/samples/chibi/hero.png --clips idle,walk -o try/hero
+python3 nb3-2.5d-craft/scripts/chibi.py animate nb3-2.5d-craft/samples/chibi/robot.png --clips idle,walk -o try/robot
 ```
 
-做 3D 手办，然后打开 `try/hero3d/hero.html` 拖一拖：
+做 3D 手办，然后打开 `try/robot3d/robot.html` 拖一拖：
 
 ```bash
-python3 nb3-2.5d-craft/scripts/chibi.py relief nb3-2.5d-craft/samples/chibi/hero.png -o try/hero3d --turntable 30
+python3 nb3-2.5d-craft/scripts/chibi.py relief nb3-2.5d-craft/samples/chibi/robot.png -o try/robot3d --turntable 30
 ```
 
 生成小镇，然后打开 `try/lanternwick/index.html`：
 
 ```bash
 python3 nb3-2.5d-craft/scripts/chibi.py scene build nb3-2.5d-craft/samples/scene/scene.json -o try/lanternwick
-```
-
-几套装束并排放在一张图里，看 `try/matrix.png`：
-
-```bash
-python3 nb3-2.5d-craft/scripts/chibi.py wardrobe matrix nb3-2.5d-craft/samples/wardrobe/wardrobe.json -o try/matrix.png
 ```
 
 切开道具表，先看 `try/props/preview.png`，再让道具动起来，看 `try/props/anim/`：
@@ -191,7 +183,7 @@ python3 nb3-2.5d-craft/scripts/chibi.py sheets animate try/props --clips bounce,
 3. **动。** 代码把这些部件弯一弯、转一转。每一帧里的角色都是这张画自己的像素。
 4. **静。** 不动的时候就是原画。`check` 命令会比对两者。
 
-在四个样品角色上实测：静止时和抠出来的图一致（只有一个像素差 1 级，满级 255）。放回底色和影子上，又得到原文件：角色内部完全相同，空白底色处相差不超过 2 级，轮廓线上有少数像素有偏差，最大 12 级。这些是纯白底的干净图，属于最好处理的情况。
+在两个样品角色上实测：静止时和抠出来的图逐像素一致。放回底色和影子上，又得到原文件：角色内部完全相同，轮廓线上相差不超过 2 级（满级 255）；空白底色处有几百个像素最多差 6 级，柔和的地面影子里最多差 12 级。这些是纯白底的干净图，属于最好处理的情况。
 
 有些东西不是画里的：
 
@@ -204,7 +196,7 @@ python3 nb3-2.5d-craft/scripts/chibi.py sheets animate try/props --clips bounce,
 
 | | |
 |---|---|
-| **只有一个视角** | 一张画没有背面。往反方向走时是镜像，灯笼会换到另一只手。 |
+| **只有一个视角** | 一张画没有背面。往反方向走时是镜像，手里拿的东西会换到另一只手。 |
 | **3D** | 只是给画加了深浅。正面准确，只经得起小角度转动。 |
 | **走路** | 正面画的角色只能左右摇着走，迈不开步。 |
 | **骨架** | 在手绘手办上，自动猜的第一版常常不对：整个头被当成帽子、找不到眼睛、高光被当成灯。需要改。 |

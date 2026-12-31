@@ -52,7 +52,7 @@ python3 -m pip install -r $S/requirements.txt
 ## Try the sample (no image model, no cost)
 
 ```bash
-python3 $S/scripts/chibi.py animate $S/samples/chibi/hero.png --clips idle,walk -o sample_anim
+python3 $S/scripts/chibi.py animate $S/samples/chibi/robot.png --clips idle,walk -o sample_anim
 ```
 
 Watch `sample_anim/idle.webp` and `sample_anim/walk.webp`.
@@ -109,7 +109,7 @@ Go on when each outline holds its own part, each pivot sits on its joint, one ov
 A finished rig to compare with:
 
 ```bash
-python3 $S/scripts/chibi.py overlay $S/samples/chibi/hero.png --rig $S/samples/chibi/hero.rig.json -o example_overlay.png
+python3 $S/scripts/chibi.py overlay $S/samples/chibi/robot.png --rig $S/samples/chibi/robot.rig.json -o example_overlay.png
 ```
 
 ### 3. Animate
