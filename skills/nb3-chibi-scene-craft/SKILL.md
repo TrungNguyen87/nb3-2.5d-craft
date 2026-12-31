@@ -64,7 +64,7 @@ python3 $S/scripts/chibi.py scene preview $S/samples/scene/scene.json --guides -
 python3 $S/scripts/chibi.py scene build $S/samples/scene/scene.json -o lanternwick
 ```
 
-Open `lanternwick/index.html` in a browser. Hold an arrow to walk, drag the sky, talk to both neighbours, catch the postcard.
+Open `lanternwick/index.html` in a browser. Hold an arrow to walk, drag the sky, talk to Bolt the robot, catch the postcard.
 
 ## Which way?
 
@@ -300,7 +300,7 @@ Set `"ground"` to the row of the floor in the picture. Then `scene preview walk 
 - A character painted from the front only waddles sideways.
 - A lifted object (`float`, `spin`) leaves a soft fill where it was. Over plain sky it does not show. Over a painted tower it shows as a smudge: [put the sails on a clear layer](references/living.md#float-and-spin-what-is-behind).
 - Apart from particles, living regions only move and light the paint that is there: no splashes, no new leaves on a tree, no back of a wheel.
-- The page grows with its pictures: the sample is about 15 MB. Large living regions and tall characters cost the most.
+- The page grows with its pictures: the sample is about 11 MB. Large living regions and tall characters cost the most.
 - It is a walk, not a game engine: no jumping, no collisions, no saving.
 
 ## Files
