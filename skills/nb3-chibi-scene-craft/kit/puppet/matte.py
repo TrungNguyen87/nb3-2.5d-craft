@@ -18,6 +18,7 @@ from scipy.sparse.linalg import cg, spsolve
 
 ALPHA_FLOOR = 3.0 / 255.0
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
+KEY_SPREAD = 128.0      # a backdrop whose channels differ by more than this is a key colour (magenta, green)
 
 
 def load_rgba(path):
@@ -96,6 +97,25 @@ def fit_backdrop(rgb):
     for c in range(3):
         field[..., c] = np.clip(sum(coef[i, c] * t for i, t in enumerate(terms)), 0, 255)
     return field, res[keep]
+
+
+def _wrong_colour(rgb, given):
+    """What to say when the backdrop colour a person gave is not the one round the picture, or None.
+
+    The cut bears a colour about 10 levels off. Much further and the backdrop is taken for paint.
+    """
+    ring = rgb[_ring(*rgb.shape[:2])]
+    right = np.abs(ring - given).max(axis=1) <= 10
+    if right.mean() >= 0.1:                                    # the colour is there: paint runs off the edges
+        return None
+    rest = ring[~right]
+    bins = (rest // 16).astype(int) @ np.array([256, 16, 1])
+    actual = np.median(rest[bins == np.bincount(bins).argmax()], 0)
+    if np.abs(actual - given).max() <= 64:                     # a near miss: the colour was read by eye
+        return (f"--bg {to_hex(given)} is not the backdrop's colour, the border is {to_hex(actual)}: cut again "
+                f"with --bg \"{to_hex(actual)}\", or leave --bg out")
+    return (f"--bg {to_hex(given)} does not match the border of the picture, which shows {to_hex(actual)} most: "
+            f"check the colour, or leave --bg out")
 
 
 def colour_to_alpha(rgb, backdrop):
@@ -574,6 +594,46 @@ def _drop_flecks(a, inner, away, limit):
     return np.where(flecks | (ndimage.binary_dilation(flecks, iterations=1) & ~body & (away <= limit)), 0.0, a)
 
 
+def _key_spill(rgb, key, solid, zone, tau, reach=4):
+    """Edge pixels in `zone` that a key colour shows through, and how much of each of them is paint.
+
+    Pink and purple paint carry the key's tint too, so tint alone proves nothing. Each pixel is held
+    against the paint just inside it. It is a mix of that paint and the backdrop only if it matches
+    none of the paint further in, some paint mixed with the key gives its colour, and it is more
+    tinted than that paint.
+    """
+    h, w = solid.shape
+    strong = key > (key.max() + key.min()) / 2                  # red and blue for magenta, green for green
+    tint = rgb[..., strong].min(axis=2) - rgb[..., ~strong].max(axis=2)
+    ys, xs = np.nonzero(zone)
+    depth = ndimage.distance_transform_edt(solid)
+    here = rgb[ys, xs] - key
+    deeper = np.maximum(depth[ys, xs], 1.5)                     # not with paint that touches the backdrop
+    best, like = np.full(ys.size, np.inf), np.full(ys.size, np.inf)
+    share, misfit, paint = np.zeros(ys.size), np.zeros(ys.size), np.zeros(ys.size)
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            y, x = np.clip(ys + dy, 0, h - 1), np.clip(xs + dx, 0, w - 1)
+            i = np.flatnonzero(depth[y, x] > deeper)
+            if not i.size:
+                continue
+            y, x = y[i], x[i]
+            line = rgb[y, x] - key
+            mix = np.clip((here[i] * line).sum(axis=1) / np.maximum((line * line).sum(axis=1), 1.0), 0.0, 1.0)
+            off = np.abs(here[i] - mix[:, None] * line).max(axis=1)
+            apart = np.where(depth[y, x] >= 3.5, np.abs(here[i] - line).max(axis=1), np.inf)    # well inside
+            like[i] = np.minimum(like[i], apart)
+            cost = off + 0.3 * np.maximum(tint[y, x], 0.0) + np.hypot(dy, dx)     # untinted and near wins
+            win = cost < best[i]
+            j = i[win]
+            best[j], share[j], misfit[j], paint[j] = cost[win], mix[win], off[win], tint[y[win], x[win]]
+    found = np.isfinite(best) & (like > 20.0) & (misfit <= max(24.0, 3 * tau)) & \
+        (tint[ys, xs] - np.maximum(paint, 0.0) > max(12.0, 2 * tau))
+    spill, out = np.zeros((h, w), bool), np.zeros((h, w), np.float32)
+    spill[ys, xs], out[ys, xs] = found, share
+    return spill, out
+
+
 def _empty(shape):
     return np.zeros(shape + (4,), np.uint8)
 
@@ -645,7 +705,10 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
     report = {"source": "keyed", "background": to_hex(mean_colour), "flatness": round(flatness, 3),
               "backdrop_noise": round(noise, 2),
               "backdrop_range": round(float(np.ptp(field.reshape(-1, 3), axis=0).max()), 1)}
-    if flatness < 0.9:
+    wrong = None if bg is None else _wrong_colour(rgb, parse_colour(bg))
+    if wrong:
+        report["warning"] = wrong
+    elif flatness < 0.9:
         report["warning"] = "the border is not a plain backdrop: use a picture on flat white or flat magenta for a clean cut"
 
     flat = noise < 0.6 and report["backdrop_range"] < 1.5     # one exact colour
@@ -676,6 +739,9 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
             holes |= ndimage.binary_dilation(patch, mask=ringing | patch,
                                              iterations=max(16, int(0.02 * max(h, w))))
         solid = (solid | kept) & ~holes
+    on_key = np.ptp(mean_colour) > KEY_SPREAD
+    if on_key:                                  # no paint is exactly a key colour: a gap of any size opens
+        solid &= kept | (np.abs(rgb - field).max(axis=2) > tau)
     if method == "studio":
         solid = _trim_pale(solid, rgb - field, tau, kept)
     st = ndimage.generate_binary_structure(2, 2)
@@ -707,9 +773,18 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
     est = np.clip((u * v).sum(axis=2) / np.maximum((v * v).sum(axis=2), 1e-3), 0.0, 1.0)
     reliable = np.abs(v).max(axis=2) > 60
     edge = np.where(reliable, np.maximum(est, soft), np.where(solid, 1.0, soft))
-    if mean_colour @ LUMA < 128:        # dark backdrop: ink not touching it would turn see-through
+    if on_key or mean_colour @ LUMA < 128:  # ink not touching a dark or key backdrop would turn see-through
         away = np.abs(diff).max(axis=2) > max(6.0, 2 * tau)
-        edge = np.where(solid & ndimage.binary_erosion(away, st), 1.0, edge)
+        full = solid & ndimage.binary_erosion(away, st)
+        if on_key:                          # except where the key colour shows through an edge
+            zone = ndimage.binary_dilation(solid, st, iterations=2) & ~inner & ~kept
+            spill, share = _key_spill(rgb, mean_colour, solid, zone, tau)
+            share = np.maximum(share, soft)
+            edge = np.where(spill, share, edge)
+            full &= ~spill
+            faint = spill & ~band & (a > 0)             # further out, unmixed against the same paint
+            a[faint] = share[faint]
+        edge = np.where(full, 1.0, edge)
     elif np.ptp(mean_colour) < 80:      # white, grey: a highlight on a pale rim is not a soft edge
         away = np.abs(diff).max(axis=2)
         way = _barrier(away, solid)     # only between pale paint: between dark lines it may be a gap

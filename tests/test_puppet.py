@@ -546,6 +546,38 @@ class MendedCut(unittest.TestCase):
         self.assertEqual(int(alpha[88:110, 28:112].max()), 0)
         self.assertEqual(int(alpha[118:142, 58:82].min()), 255)        # and the pale thing is kept
 
+    def test_a_tiny_gap_of_key_colour_opens(self):
+        picture = np.full((200, 200, 3), (243, 12, 236), np.uint8)
+        picture[40:160, 40:160] = (120, 120, 130)
+        picture[98:102, 98:102] = (243, 12, 236)        # no paint is exactly the key colour
+        alpha = matte.separate(picture)["figure"][..., 3]
+        self.assertEqual(int(alpha[99:101, 99:101].max()), 0)
+        self.assertEqual(int(alpha[92:96, 92:96].min()), 255)
+
+    def test_a_soft_edge_on_magenta_keeps_no_pink_rim(self):
+        big = Image.new("RGBA", (800, 800), (150, 150, 156, 0))
+        ImageDraw.Draw(big).ellipse((120, 120, 680, 680), (150, 150, 156, 255), (40, 30, 30, 255), 8)
+        truth = np.asarray(big.resize((200, 200), Image.BOX)).astype(np.float32)
+        truth[..., 3] = ndimage.gaussian_filter(truth[..., 3], 0.8)
+        truth[..., :3] = np.where(truth[..., 3:] > 0, truth[..., :3], 0)
+        share = truth[..., 3:] / 255.0
+        picture = np.clip(truth[..., :3] * share + np.array((243, 12, 236)) * (1 - share) + 0.5, 0, 255)
+        cut = matte.separate(picture.astype(np.uint8))["figure"].astype(np.float32)
+
+        def on_grey(layer):
+            return (layer[..., :3] * layer[..., 3:] + 128.0 * (255 - layer[..., 3:])) / 255
+
+        wrong = np.abs(on_grey(cut) - on_grey(truth)).max(axis=2)
+        self.assertLess(int((wrong > 40).sum()), 40, "pixels far from the painting round the edge")
+
+    def test_a_backdrop_colour_that_is_not_there_is_said_aloud(self):
+        picture = np.full((200, 200, 3), (243, 12, 236), np.uint8)
+        picture[60:140, 60:140] = (60, 40, 30)
+        for given in ((0, 255, 0), (255, 0, 255)):                  # another colour, and a near miss
+            with self.subTest(given=given):
+                self.assertIn("#f30cec", matte.separate(picture, bg=given)["report"].get("warning", ""))
+        self.assertNotIn("warning", matte.separate(picture, bg=(243, 12, 236))["report"])
+
     def test_eye_whites_and_teeth_stay_but_a_marked_gap_opens(self):
         for method in ("studio", "drawn"):
             with self.subTest(method=method):
@@ -1119,7 +1151,8 @@ class MendedCommands(unittest.TestCase):
             with self.subTest(backdrop=name):
                 picture = np.full((200, 200, 3), colour, np.uint8)
                 picture[30:170, 40:160] = (60, 40, 30)
-                picture[60:80, 60:90] = colour                      # a gap walled in by dark paint
+                # a gap walled in by dark paint; on magenta one a shade off, as a reflection leaves it
+                picture[60:80, 60:90] = colour if name == "white" else (247, 8, 247)
                 Image.fromarray(picture).save(self.folder / f"{name}.png")
                 out, said = self.folder / f"{name}_cut", io.StringIO()
                 with contextlib.redirect_stdout(said):

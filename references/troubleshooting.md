@@ -18,6 +18,7 @@ It writes `cut/hero/preview.png`: the cut-out on light and on dark.
 | a pale fringe on dark backgrounds | a soft edge against white | zoom in; if it matters, ask for a new painting on a colour the character does not wear |
 | a `"warning"` that the border is not plain; scenery left in the cut-out | the kit cuts flat backdrops only | get the painting on a plain backdrop, or a transparent PNG |
 | the wrong colour was taken for the backdrop | the picture reaches its own edges | `--bg "#ff00ff"` with the real colour |
+| a `"warning"` that `--bg` is not the backdrop's colour, or does not match the border | the colour was read by eye, or typed as the pure one; image models rarely paint it exactly | cut again with the colour the warning names, or leave `--bg` out |
 | flat line art with soft glows, or a render, is cut badly | the wrong method was guessed | `--method drawn` for line art, `--method studio` for renders |
 
 Give these options to `cutout`, then hand the folder to the other commands:
