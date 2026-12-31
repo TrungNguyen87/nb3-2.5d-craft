@@ -701,6 +701,21 @@ class MendedPuppet(unittest.TestCase):
             seam = [float(ndimage.map_coordinates(alpha, [[y - 0.5], [x - 0.5]], order=1)[0]) for x, y in middle]
             self.assertGreater(min(seam), 0.98, angle)
 
+    def test_the_soft_edge_of_an_item_outlined_a_little_tight_goes_with_it(self):
+        figure = np.zeros((220, 240, 4), np.uint8)
+        figure[40:200, 40:120] = (60, 90, 160, 255)                     # body
+        figure[100:110, 120:220] = (200, 160, 90, 255)                  # a rod with a soft edge
+        for step, alpha in enumerate((150, 100, 50), 1):
+            figure[100 - step, 120:220] = figure[109 + step, 120:220] = (200, 160, 90, alpha)
+        rig = {"size": [240, 220], "anchor": [80, 199], "height": 160, "parts": [
+            {"name": "body", "pivot": [80, 199]},
+            {"name": "rod", "role": "item", "pivot": [124, 105], "polygon": box(128, 100, 224, 110)}]}
+        pup = Puppet(figure, rig)
+        for y in (97, 112):
+            col, row = np.array([170, y]) - pup.offset
+            self.assertEqual(int(pup.base[row, col, 3]), 0, "a ghost edge stayed on the body")
+        self.assertLessEqual(rest_difference(pup, figure), 0)
+
 
 # ------------------------------------------------------------------ faults once found: files and messages
 

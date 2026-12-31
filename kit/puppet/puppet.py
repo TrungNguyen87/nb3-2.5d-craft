@@ -59,6 +59,16 @@ def _returned(mask, inked):
     return np.isin(labels, scraps)
 
 
+def _rim(mask, alpha, margin):
+    """The soft edge of an item that its outline ran just inside: it goes with the item."""
+    soft = (alpha > 0) & (alpha < 250) & ~mask
+    item, body = (alpha >= 250) & mask, (alpha >= 250) & ~mask
+    if not (soft.any() and item.any() and body.any()):
+        return np.zeros_like(mask)
+    near = ndimage.distance_transform_edt(~item)
+    return soft & (near <= margin + 3) & (near < ndimage.distance_transform_edt(~body))
+
+
 def _with_strays(painted, polygons):
     """Hand every loose end to the part it hangs from.
 
@@ -217,6 +227,7 @@ class Puppet:
                 continue
             mask |= _stranded(inked, mask, margin)
             mask &= ~_returned(mask, inked)
+            mask |= _rim(mask, base[..., 3], margin)
             layer = np.where(mask[..., None], base, 0).astype(np.uint8)
             stays = (base[..., 3] >= 250) & ~mask
             reach = max(3, int(0.035 * self.H))
