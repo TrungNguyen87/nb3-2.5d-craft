@@ -17,6 +17,7 @@ from . import effects, matte, motion, rig as rigs, warp
 
 # which part claims a pixel first when polygons overlap
 CLAIM = ("item", "arm", "hat", "foot", "head", "sway", "wing", "tail", "prop", "body")
+SKIRT = math.radians(6), math.radians(20)       # a limb turned this far has no more use for its whole round
 
 
 @dataclass
@@ -183,8 +184,13 @@ class Puppet:
         self.base, layers = self._cut_layers(loose)
         self.cut = self._boxed(layers)
         self.loose = {name for name, _, _ in self.cut}             # parts on layers of their own
-        self.caps = {name: (self._cap(name, layer, corner), corner) for name, layer, corner in self.cut
-                     if self.parts[name]["role"] in ("arm", "foot") and self.parts[name]["z"] >= 0}
+        self.caps, self.skirts = {}, {}
+        for name, layer, corner in self.cut:
+            if self.parts[name]["role"] in ("arm", "foot") and self.parts[name]["z"] >= 0:
+                cap, skirt = self._cap(name, layer, corner)
+                self.caps[name] = (cap, corner)
+                if skirt[..., 3].any():
+                    self.skirts[name] = (skirt, corner)
 
         h, w = self.base.shape[:2]
         self.verts, self.tris = warp.grid(w, h, cell or max(2.0, self.H / 60.0))
@@ -341,8 +347,6 @@ class Puppet:
             yy, xx = np.ogrid[:base.shape[0], :base.shape[1]]
             lap = mask & ndimage.binary_dilation(stays, iterations=2) & (base[..., 3] >= 250) & ~fringe \
                 & (np.hypot(xx - gx, yy - gy) < 0.12 * self.H) & (part["z"] >= 0)
-            if part["role"] in ("arm", "foot"):
-                lap &= cover > 0.9                  # a turned limb would leave the overlap standing as a thread
             kept = base[lap].copy()
             base[mask] = 0
             base[behind] = np.concatenate([np.clip(colour[behind] + 0.5, 0, 255),
@@ -354,8 +358,10 @@ class Puppet:
         return base, under[::-1] + [x for x in layers if self.parts[x[0]]["z"] >= 0]
 
     def _cap(self, name, layer, corner):
-        """The round of a lifted limb about its joint. It stays with the body and is drawn over the
-        limb, so turning the limb shows no flat cut end. At rest it repeats what is under it."""
+        """The round of a lifted limb about its joint, as (cap, skirt). The cap stays with the body and
+        is drawn over the limb, so turning the limb shows no flat cut end. The skirt is the rest of the
+        round: it covers the cut while the limb is near rest and fades as it turns away. At rest both
+        repeat what is under them."""
         ys, xs = np.nonzero(layer[..., 3] > 128)
         px, py = self.parts[name]["pivot"][0] - corner[0], self.parts[name]["pivot"][1] - corner[1]
         far = np.hypot(xs - px, ys - py)
@@ -365,16 +371,31 @@ class Puppet:
         reach = np.percentile(back, 98) + 2 if back.size else 0.0
         reach = np.clip(reach, 0.015 * self.H, 0.07 * self.H)
         yy, xx = np.mgrid[:layer.shape[0], :layer.shape[1]]
-        share = np.clip((reach - np.hypot(xx - px, yy - py)) / 2.0 + 0.5, 0, 1)
-        # on the body only: a round that hangs out past it would be a knob or a flap on the shoulder
-        x0, y0 = int(corner[0]), int(corner[1])
-        body = np.zeros(share.shape, bool)
-        under = self.base[y0:y0 + layer.shape[0], x0:x0 + layer.shape[1], 3] >= 250
+        away = np.hypot(xx - px, yy - py)
+        share = np.clip((reach - away) / 2.0 + 0.5, 0, 1)
+        solid = (layer[..., 3] == 255) & (share > 0)    # only over solid paint of its own
+        keep = self._on_body(name, solid, corner)
+        cap, skirt = layer.copy(), layer.copy()
+        cap[..., 3] = np.where(keep, np.round(255 * share), 0)
+        skirt[..., 3] = np.where(solid & ~keep, np.round(255 * share), 0)
+        return cap, skirt
+
+    def _on_body(self, name, keep, corner):
+        """A shoulder under a sleeve has its pivot on the body: there the round stays on the body, or it
+        is left behind as a knob when the limb goes, and thin scraps of it lie over the turned limb as
+        threads. A pivot off the body is a ball or knuckle of its own, whose whole round stays."""
+        x, y = (int(round(v)) for v in self.parts[name]["pivot"])
+        solid = self.base[..., 3] > 127
+        x, y = min(max(x, 0), solid.shape[1] - 1), min(max(y, 0), solid.shape[0] - 1)
+        ring = max(2, int(round(0.009 * self.H)))
+        if not solid.any() or ndimage.distance_transform_edt(~solid)[y, x] > 0.006 * self.H:
+            return keep
+        body = np.zeros_like(keep)
+        under = solid[int(corner[1]):int(corner[1]) + keep.shape[0], int(corner[0]):int(corner[0]) + keep.shape[1]]
         body[:under.shape[0], :under.shape[1]] = under
-        share *= body
-        cap = layer.copy()                              # only over solid paint of its own, so at rest it
-        cap[..., 3] = np.where(layer[..., 3] == 255, np.round(255 * share), 0)       # repeats what is under
-        return cap
+        yy, xx = np.mgrid[-ring:ring + 1, -ring:ring + 1]
+        return ndimage.binary_opening(np.pad(keep & body, ring), structure=(xx * xx + yy * yy) <= ring * ring)[
+            ring:-ring, ring:-ring]
 
     def _boxed(self, layers):
         """Each cut layer trimmed to its own box: (name, pixels, top-left corner)."""
@@ -492,7 +513,7 @@ class Puppet:
         """The sampler for a state. Only a few are kept: each holds some 36 bytes a pixel."""
         source = self._cache.pop(state, None)
         if source is None:
-            while len(self._cache) >= max(8, len(self.cut) + len(self.caps) + len(self.prints) + 3):
+            while len(self._cache) >= max(8, len(self.cut) + len(self.caps) + len(self.skirts) + len(self.prints) + 3):
                 self._cache.pop(next(iter(self._cache)))
             source = warp.Source(matte.premultiplied(redraw()))
         self._cache[state] = source                 # most recently used last
@@ -539,6 +560,14 @@ class Puppet:
                 placed = warp.place(self._source("cap " + name, cap, t, None, corner),
                                     view @ world[above] @ warp.translate(*corner), shape)
                 warp.paste(canvas, placed)
+                if name in self.skirts:
+                    skirt, corner = self.skirts[name]
+                    turn = np.linalg.inv(world[above]) @ world[name]
+                    left = (SKIRT[1] - abs(math.atan2(turn[1, 0], turn[0, 0]))) / (SKIRT[1] - SKIRT[0])
+                    if left > 0:
+                        placed = warp.place(self._source("skirt " + name, skirt, t, None, corner),
+                                            view @ world[above] @ warp.translate(*corner), shape)
+                        warp.paste(canvas, placed, min(left, 1.0))
 
         if glow:
             for g, owner in zip(self.rig["glows"], self.glow_owner):

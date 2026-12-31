@@ -29,7 +29,7 @@ except ImportError as error:                    # the other tests of this reposi
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "kit"))
 
-from puppet import cli, effects, export, files, matte, motion, rig as rigs     # noqa: E402
+from puppet import cli, effects, export, files, matte, motion, rig as rigs, warp     # noqa: E402
 from puppet.puppet import Animation, Puppet                        # noqa: E402
 
 WIDTH, HEIGHT = 360, 420
@@ -853,6 +853,33 @@ class MendedPuppet(unittest.TestCase):
                 np.testing.assert_array_equal(out[60:170, 77:80], figure[60:170, 77:80], kind)
                 moved += int((np.abs(out.astype(int) - figure.astype(int)).max(axis=2) > 8).sum())
             self.assertGreater(moved, 1000, f"the {kind} itself stopped moving")
+
+
+    def test_a_hard_edge_is_not_brightened_between_pixels(self):
+        flat = np.zeros((20, 20, 4), np.float32)
+        flat[:, :10] = (0.5, 0.4, 0.3, 1.0)                             # opaque paint with a hard edge
+        y, x = np.mgrid[4:16:0.25, 6:13:0.25]
+        out = warp.Source(flat).sample(x, y)
+        seen = out[..., 3] > 0.05
+        self.assertLessEqual(float((out[seen][:, 0] / out[seen][:, 3]).max()), 0.5 + 1e-3)
+
+    def test_no_knob_is_left_at_a_shoulder_on_the_body(self):
+        figure = np.zeros((220, 220, 4), np.uint8)
+        figure[60:200, 80:140] = (60, 90, 160, 255)                     # a body
+        yy, xx = np.mgrid[:220, :220]
+        along = np.clip(((xx - 84) * -46 + (yy - 96) * 34) / (46.0 * 46 + 34 * 34), 0, 1)
+        figure[np.hypot(xx - (84 - 46 * along), yy - (96 + 34 * along)) <= 14] = (200, 90, 60, 255)     # a sleeve
+        rig = {"size": [220, 220], "anchor": [110, 199], "height": 180, "parts": [
+            {"name": "body", "pivot": [110, 199]},
+            {"name": "arm_left", "side": "left", "pivot": [82, 96], "polygon":
+                [[81, 70], [81, 122], [46, 156], [14, 140], [16, 108], [60, 70]]}]}
+        pup = Puppet(figure, rig).for_clip("wave")
+        pad = pup.pad_for(["wave"])
+        frame = matte.straight(pup.render(motion.pose("wave", 0.5, pup.rig), 0.5, pad,
+                                          glow=False, particles=False, shadow=False))
+        ox, oy = pad[0] - pup.offset[0], pad[1] - pup.offset[1]
+        under = frame[oy + 100:oy + 120, ox + 60:ox + 78]      # under the raised arm, where the sleeve hung
+        self.assertLess(int((under[..., 3] > 40).sum()), 20)
 
 
 # ------------------------------------------------------------------ faults once found: files and messages

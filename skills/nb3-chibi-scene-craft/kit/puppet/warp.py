@@ -147,6 +147,7 @@ class Source:
                          for c in self.coeffs], axis=1)
         a = np.clip(vals[:, 3], 0.0, 1.0)
         a[a < FAINT] = 0.0
+        vals[:, :3] /= np.maximum(vals[:, 3], 1.0)[:, None]    # overshoot at a hard edge would brighten it
         vals[:, 3] = a
         vals[:, :3] = np.clip(vals[:, :3], 0.0, a[:, None])
         out[hit] = vals

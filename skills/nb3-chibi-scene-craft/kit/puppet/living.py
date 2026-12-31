@@ -250,6 +250,7 @@ class _Patch:
         out = np.full((xs.size, 4), 255.0, np.float32)
         for c, coeff in enumerate(self.coeffs):
             out[:, c] = ndimage.map_coordinates(coeff, coords, order=3, mode="mirror", prefilter=False)
+        out[:, :3] /= np.maximum(out[:, 3:4] / 255.0, 1.0)        # overshoot at a hard edge would brighten it
         np.clip(out, 0.0, 255.0, out=out)
         np.minimum(out[:, :3], out[:, 3:4], out=out[:, :3])
         return out
