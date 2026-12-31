@@ -40,8 +40,9 @@ It writes `hero_overlay_crop.png` beside the rig.
 
 What the guess often gets wrong:
 
-- it takes the face for part of the hat and puts the head on the neck: move the hat's lower edge up to the brim and give the head the face and hair;
-- it finds no eyes: add two;
+- it finds no eyes when they are small, half shut or without a light in them: add two;
+- its arms are plain boxes out from the shoulder: trace each round the sleeve and hand;
+- its head takes in a shoulder plate or a high collar: trim it;
 - it marks highlights as glows: delete them;
 - it never finds held things, tails or capes: add them.
 

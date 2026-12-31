@@ -174,19 +174,86 @@ def _extent(mask):
     return np.where(has, right - left + 1, 0), left, right
 
 
+def _core(mask, height):
+    """The silhouette without its thin parts (a blade, a flame, an antenna), to measure head and body by."""
+    reach = 0.05 * height
+    deep = ndimage.distance_transform_edt(np.pad(mask, 2)) > reach
+    if not deep.any():
+        return mask
+    return (ndimage.distance_transform_edt(~deep) <= reach)[2:-2, 2:-2] & mask
+
+
+def _catch_lights(rgba, region, height):
+    """Painted and rendered eyes: two small white lights side by side, each in the dark of an iris.
+    Returns the two eyes, or []."""
+    lum = rgba[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32) / 255.0
+    s, _ = _hsv(rgba[..., :3])
+    opaque = rgba[..., 3] > 200
+    h, w = lum.shape
+    labels, _ = ndimage.label(opaque & region & (lum > 0.72) & (s < 0.35))
+    lights = []
+    for i, box in enumerate(ndimage.find_objects(labels), 1):
+        spot = labels[box] == i
+        area, (bh, bw) = int(spot.sum()), spot.shape
+        if not (0.008 * height) ** 2 <= area <= (0.045 * height) ** 2 or area < 0.45 * bw * bh \
+                or max(bw, bh) > 2.5 * min(bw, bh):
+            continue
+        cy, cx = ndimage.center_of_mass(spot)
+        cx, cy = cx + box[1].start, cy + box[0].start
+        near = max(bw, bh) / 2 + 1
+        far = near + max(2.0, 0.012 * height)
+        yy, xx = np.mgrid[max(0, int(cy - far)):min(h, int(cy + far) + 2), max(0, int(cx - far)):min(w, int(cx + far) + 2)]
+        away = np.hypot(xx - cx, yy - cy)
+        ring = (away > near) & (away <= far) & opaque[yy, xx]
+        if ring.sum() >= 8 and np.percentile(lum[yy, xx][ring], 60) <= 0.25:
+            lights.append((area, cx, cy))
+    pairs = [(min(a[0], b[0]) - abs(a[2] - b[2]), a, b) for i, a in enumerate(lights) for b in lights[i + 1:]
+             if abs(a[2] - b[2]) <= 0.05 * height and 0.07 * height < abs(a[1] - b[1]) < 0.45 * height
+             and max(a[0], b[0]) <= 4 * min(a[0], b[0])]
+    if not pairs:
+        return []
+    eyes = []
+    reach = int(0.08 * height)
+    for _, cx, cy in sorted(max(pairs)[1:], key=lambda light: light[1]):
+        x0, y0 = max(0, int(cx) - reach), max(0, int(cy) - reach)
+        window = (slice(y0, int(cy) + reach + 1), slice(x0, int(cx) + reach + 1))
+        yy, xx = np.mgrid[window[0].start:min(h, window[0].stop), window[1].start:min(w, window[1].stop)]
+        disc = np.hypot(xx - cx, yy - cy) <= reach
+        for limit in (0.3, 0.45):                       # pupil and lashes; else the iris too
+            dark = (lum[yy, xx] < limit) & opaque[yy, xx] & disc
+            parts, _ = ndimage.label(ndimage.binary_opening(dark, iterations=max(1, int(0.004 * height))))
+            beside = parts[(np.hypot(xx - cx, yy - cy) <= 0.03 * height) & (parts > 0)]
+            if not beside.size:
+                continue
+            iris = ndimage.binary_fill_holes(parts == np.bincount(beside).argmax())
+            rows, cols = np.nonzero(iris)
+            rx, ry = (np.ptp(cols) + 1) / 2, (np.ptp(rows) + 1) / 2
+            if ry >= 0.5 * rx:
+                break
+        else:
+            return []
+        eyes.append({"center": [round(float(cols.mean()) + x0, 1), round(float(rows.mean()) + y0, 1)],
+                     "radius": [round(float(rx), 1), round(float(ry), 1)]})
+    return eyes
+
+
 def find_eyes(rgba, top, bottom, height):
-    """Two similar blobs side by side between rows top and bottom: glowing eyes on a
-    dark face, or dark eyes on a light face."""
+    """Two eyes between rows top and bottom: glowing ones on a dark face, ones with a catch-light in
+    each, or dark ones on a light face."""
     rgb = rgba[..., :3]
     opaque = rgba[..., 3] > 200
     s, v = _hsv(rgb)
     region = np.zeros(opaque.shape, bool)
     region[max(0, int(top)):int(bottom)] = True
-    candidates = (
-        ("glow", (v > 0.82) & (s > 0.25), lambda ring_v: ring_v < 0.45),
-        ("dark", (v < 0.34), lambda ring_v: ring_v > 0.55),
+    candidates = (                      # a glow lights part of the ring round it: judge the darker part
+        ("glow", (v > 0.82) & (s > 0.25), 35, lambda ring_v: ring_v < 0.45),
+        ("dark", (v < 0.34), 50, lambda ring_v: ring_v > 0.55),
     )
-    for kind, m, ring_ok in candidates:
+    for kind, m, part, ring_ok in candidates:
+        if kind == "dark":
+            lit = _catch_lights(rgba, region, height)
+            if lit:
+                return lit
         m = ndimage.binary_opening(m & opaque & region)
         labels, n = ndimage.label(m)
         blobs = []
@@ -200,7 +267,7 @@ def find_eyes(rgba, top, bottom, height):
                 continue
             blob = labels == i
             ring = ndimage.binary_dilation(blob, iterations=max(2, int(height * 0.02))) & ~ndimage.binary_dilation(blob) & opaque
-            if ring.sum() < 4 or not ring_ok(float(np.median(v[ring]))):
+            if ring.sum() < 4 or not ring_ok(float(np.percentile(v[ring], part))):
                 continue
             blobs.append((area, float(xs.mean()), float(ys.mean()), bw / 2 + 0.5, bh / 2 + 0.5))
         best, score = None, 1e9
@@ -259,41 +326,58 @@ def propose(rgba, view="front", facing=None):
     cx = float(np.median(fx)) if len(fx) else float(xs.mean())
     anchor = [round(cx, 1), y1]
 
-    # the hat brim: the widest row of the upper part, then a sharp narrowing
-    upper = smooth[y0:y0 + int(0.6 * H)]
-    brim = y0 + int(np.argmax(upper))
+    core = _core(mask, H)
+    core_ext, core_left, core_right = _extent(core)
+    core_smooth = ndimage.uniform_filter1d(core_ext.astype(np.float32), max(3, H // 40))
+    top = y0 + int(np.argmax(core_smooth[y0:y0 + int(0.6 * H)]))         # the widest row of the head
+    for low, high in ((0.15, 0.62), (0.1, 0.7)):     # where eyes mostly are first: hair and belts confuse
+        eyes = find_eyes(rgba, y0 + low * H, y0 + high * H, H)
+        if eyes:
+            break
+
+    # the neck: under the eyes, or where the head narrows
+    if eyes:
+        apart = abs(eyes[1]["center"][0] - eyes[0]["center"][0])
+        guess = (eyes[0]["center"][1] + eyes[1]["center"][1]) / 2 + max(1.1 * apart, 0.16 * H)
+        low, high = guess - 0.07 * H, guess + 0.07 * H
+    else:
+        narrow = np.nonzero(core_smooth[top:y0 + int(0.7 * H)] < 0.68 * core_smooth[top])[0]
+        guess = top + narrow[0] + 0.03 * H if narrow.size else y0 + 0.56 * H
+        low, high = guess - 0.03 * H, guess + 0.1 * H
+    low, high = int(max(y0, low)), int(min(y0 + 0.7 * H, high))
+    neck = int(guess)
+    if high - low > 3:
+        least = int(np.argmin(core_smooth[low:high]))
+        if 0 < least < high - low - 1:                                   # a true waist, not a slope
+            neck = low + least
+    neck = min(max(neck, y0 + int(0.25 * H)), y0 + int(0.68 * H))
+
+    # the hat brim: the widest row of the upper part, much wider than the face under it, then a sharp narrowing
+    brim = y0 + int(np.argmax(smooth[y0:y0 + int(0.6 * H)]))
     hat_end = None
-    wide = smooth[brim]
     for y in range(brim, y0 + int(0.72 * H)):
-        if smooth[y] < 0.74 * wide:
+        if smooth[y] < 0.74 * smooth[brim]:
             hat_end = y
             break
-    # a hat brim sits high and ends high; a wide row further down is a weapon or a cape
-    if hat_end is not None and ((brim - y0) < 0.04 * H or brim > y0 + 0.46 * H or hat_end > y0 + 0.6 * H):
+    # a hat brim sits high and ends high; a wide row further down is a weapon or a cape. A big bare head
+    # also narrows sharply, at the chin, but it is no wider at its widest than it is across the eyes; and a
+    # blade beside the head sticks out on one side only, where a brim overhangs the face on both
+    across = int((eyes[0]["center"][1] + eyes[1]["center"][1]) / 2) if eyes else neck - int(0.12 * H)
+    spare = 0.05 * core_ext[across]
+    if hat_end is not None and ((brim - y0) < 0.04 * H or brim > y0 + 0.46 * H or hat_end > y0 + 0.6 * H
+                                or smooth[brim] < 1.15 * core_smooth[across]
+                                or left[brim] > core_left[across] - spare
+                                or right[brim] < core_right[across] + spare):
         hat_end = None
-    search_lo = hat_end if hat_end is not None else y0 + int(0.34 * H)
-    search_hi = y0 + int(0.7 * H)
-    if search_hi - search_lo > 3:
-        band = smooth[search_lo:search_hi]
-        neck = search_lo + int(np.argmin(band))
-        if neck - search_lo < 0.04 * H:
-            neck = y0 + int(0.56 * H)
-    else:
-        neck = y0 + int(0.56 * H)
-    neck = max(neck, (hat_end or y0) + int(0.14 * H))
-    neck = min(neck, y0 + int(0.66 * H))
 
-    rows = mask[neck:feet_top]
-    half = float(np.median(ext[neck:feet_top][ext[neck:feet_top] > 0])) / 2 if rows.any() else 0.3 * H
-    head_half = float(ext[min(hat_end or y0, neck - 1):neck].max() or 1) / 2
-    head_half = min(head_half, 0.45 * H)
+    rows = core_ext[neck:feet_top]
+    half = float(np.median(rows[rows > 0])) / 2 if (rows > 0).any() else 0.3 * H
 
     def rect(x_a, y_a, x_b, y_b):
         return [[round(x_a, 1), round(y_a, 1)], [round(x_b, 1), round(y_a, 1)],
                 [round(x_b, 1), round(y_b, 1)], [round(x_a, 1), round(y_b, 1)]]
 
-    # eyes first: a wide brim may hang lower at its sides than the face does
-    eyes = find_eyes(rgba, y0 + 0.15 * H, neck, H)
+    # a wide brim may hang lower at its sides than the face does
     parts = [{"name": "body", "role": "body", "pivot": [anchor[0], feet_top]}]
     head_top = hat_end if hat_end is not None else y0 - 2
     face = None
@@ -303,8 +387,16 @@ def propose(rgba, view="front", facing=None):
             face = (min(e["center"][0] - e["radius"][0] for e in eyes) - 0.07 * H,
                     max(e["center"][0] + e["radius"][0] for e in eyes) + 0.07 * H, eye_top)
             head_top = eye_top
+    above = slice(int(min(hat_end or y0, neck - 1)), neck)
+    filled = core_ext[above] > 0
+    head_a = float(core_left[above][filled].min()) if filled.any() else cx - half
+    head_b = float(core_right[above][filled].max()) if filled.any() else cx + half
+    if eyes:                                             # shoulder plates and hair may reach far out
+        middle = (eyes[0]["center"][0] + eyes[1]["center"][0]) / 2
+        spread = max(3.0 * apart, 0.22 * H)
+        head_a, head_b = max(head_a, middle - spread), min(head_b, middle + spread)
     parts.append({"name": "head", "role": "head", "pivot": [anchor[0], neck],
-                  "polygon": rect(cx - max(head_half, half) - 2, head_top, cx + max(head_half, half) + 2, neck)})
+                  "polygon": rect(head_a - 2, head_top, head_b + 2, neck)})
     if hat_end is not None:
         band = mask[y0:hat_end]
         hx = np.nonzero(band)[1]

@@ -40,7 +40,7 @@ EYES = ((140, 205), (200, 205))
 
 # ------------------------------------------------------------------ the painting and its rig
 
-def paint():
+def paint(stick=True):
     """(RGB picture: the chibi and its floor shadow on white, alpha of the painted chibi)."""
     s = 4                                                     # drawn large and shrunk, for soft edges
     big = Image.new("RGBA", (WIDTH * s, HEIGHT * s), (0, 0, 0, 0))
@@ -68,10 +68,11 @@ def paint():
     draw.arc([158 * s, 222 * s, 182 * s, 240 * s], 20, 160, ink, 3 * s)
     shape([(100, 140), (178, 36), (240, 140)], (196, 56, 60, 255))                 # hat
     oval(170, 142, 94, 18, (170, 40, 50, 255))
-    shape([(280, 176), (288, 178), (266, 346), (258, 344)], (140, 92, 50, 255), 2)     # stick
-    oval(268, 292, 11, 11, skin)                                                   # the hand on it
-    oval(286, 164, 15, 17, (255, 164, 30, 255), (150, 70, 10, 255))                # crystal
-    oval(283, 160, 6, 7, (255, 236, 140, 255), None)
+    if stick:
+        shape([(280, 176), (288, 178), (266, 346), (258, 344)], (140, 92, 50, 255), 2)     # stick
+        oval(268, 292, 11, 11, skin)                                               # the hand on it
+        oval(286, 164, 15, 17, (255, 164, 30, 255), (150, 70, 10, 255))            # crystal
+        oval(283, 160, 6, 7, (255, 236, 140, 255), None)
 
     small = big.resize((WIDTH, HEIGHT), Image.BOX)
     art = np.asarray(small, np.float32)
@@ -81,6 +82,37 @@ def paint():
     alpha = art[..., 3:] / 255.0
     picture = np.clip(art[..., :3] * alpha + back * (1 - alpha) + 0.5, 0, 255).astype(np.uint8)
     return picture, np.asarray(small)[..., 3]
+
+
+def bare_head():
+    """A chibi with a big bare head of hair, catch-lit eyes and a long blade out to one side."""
+    s = 4
+    big = Image.new("RGBA", (WIDTH * s, HEIGHT * s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(big)
+    ink, skin = (70, 40, 35, 255), (250, 212, 182, 255)
+
+    def oval(cx, cy, rx, ry, fill, edge=ink):
+        draw.ellipse([(cx - rx) * s, (cy - ry) * s, (cx + rx) * s, (cy + ry) * s], fill, edge, 3 * s)
+
+    def shape(points, fill):
+        points = [(x * s, y * s) for x, y in points]
+        draw.polygon(points, fill)
+        draw.line(points + points[:2], ink, 3 * s, joint="curve")
+
+    for x in (146, 194):
+        oval(x, 356, 19, 11, (110, 70, 45, 255))
+    shape([(132, 252), (208, 252), (226, 350), (114, 350)], (62, 96, 176, 255))
+    oval(170, 165, 92, 90, (110, 70, 40, 255))                                     # hair
+    oval(170, 188, 76, 70, skin)                                                   # face
+    for x, y in EYES:
+        oval(x, y, 11, 14, (45, 30, 40, 255), None)
+        oval(x + 3, y - 5, 4, 5, (255, 255, 255, 255), None)
+    shape([(268, 300), (330, 90), (346, 96), (284, 306)], (180, 186, 200, 255))    # blade
+    shape([(206, 260), (264, 284), (256, 300), (196, 278)], (84, 122, 200, 255))
+    oval(268, 292, 11, 11, skin)
+    art = np.asarray(big.resize((WIDTH, HEIGHT), Image.BOX), np.float32)
+    alpha = art[..., 3:] / 255.0
+    return np.clip(art[..., :3] * alpha + 255.0 * (1 - alpha) + 0.5, 0, 255).astype(np.uint8)
 
 
 def box(x0, y0, x1, y1):
@@ -931,6 +963,57 @@ class MendedPuppet(unittest.TestCase):
 
 
 # ------------------------------------------------------------------ faults once found: files and messages
+
+class MendedRig(unittest.TestCase):
+    """The first guess at a rig: where the head and eyes are, and whether there is a hat."""
+
+    def guess(self, picture):
+        if isinstance(picture, np.ndarray):
+            figure = matte.separate(picture)["figure"]
+        else:
+            figure = files.load_picture(Path(__file__).resolve().parent.parent / "samples" / picture)["figure"]
+        rig = rigs.propose(figure)
+        return rig, {p["name"]: p for p in rig["parts"]}
+
+    def test_a_big_bare_head_is_not_taken_for_a_hat(self):
+        rig, parts = self.guess(bare_head())
+        self.assertNotIn("hat", parts, "the chin is not a brim, nor is a blade beside the head")
+        head = np.array(parts["head"]["polygon"])
+        self.assertLess(head[:, 1].min(), 80, "the top of the head is left out")
+        self.assertAlmostEqual(parts["head"]["pivot"][1], 253, delta=8, msg="the neck is under the chin")
+        self.assertEqual(len(rig["eyes"]), 2)
+        for eye, (x, y) in zip(rig["eyes"], EYES):
+            self.assertLess(np.hypot(eye["center"][0] - x, eye["center"][1] - y), 4, rig["eyes"])
+
+    def test_a_real_brim_is_a_hat_and_the_face_stays_with_the_head(self):
+        rig, parts = self.guess(paint(stick=False)[0])
+        self.assertIn("hat", parts)
+        hat = Image.new("L", (WIDTH, HEIGHT))
+        ImageDraw.Draw(hat).polygon([tuple(p) for p in parts["hat"]["polygon"]], fill=255)
+        for x, y in EYES:
+            self.assertEqual(hat.getpixel((x, y)), 0, "an eye went with the hat")
+
+    def test_catch_lights_find_the_eyes(self):
+        figure = matte.separate(PICTURE)["figure"]
+        region = np.zeros(figure.shape[:2], bool)
+        region[140:260] = True
+        eyes = rigs._catch_lights(figure, region, 331)
+        self.assertEqual(len(eyes), 2)
+        for eye, (x, y) in zip(eyes, EYES):
+            self.assertLess(np.hypot(eye["center"][0] - x, eye["center"][1] - y), 4, eyes)
+            self.assertAlmostEqual(eye["radius"][0], 10, delta=3)
+
+    def test_the_samples_get_a_whole_head_and_their_eyes(self):
+        for name in ("chibi/hero.png", "chibi/robot.png", "wardrobe/body.png"):
+            with self.subTest(picture=name):
+                rig, parts = self.guess(name)
+                self.assertNotIn("hat", parts)
+                self.assertEqual(len(rig["eyes"]), 2)
+                top, bottom = np.array(parts["head"]["polygon"])[:, 1].min(), parts["head"]["pivot"][1]
+                for eye in rig["eyes"]:
+                    self.assertTrue(top < eye["center"][1] < bottom, "the eyes are not on the head")
+                self.assertGreater(bottom - top, 0.35 * rig["height"])
+
 
 class MendedCommands(unittest.TestCase):
     @classmethod
