@@ -324,6 +324,215 @@ class Specs(unittest.TestCase):
         self.assertEqual((report['outside_max_difference'], report['rest_max_difference']), (0, 0))
 
 
+# ------------------------------------------------------------------ hanging things, phases, the camera
+
+def sky():
+    """Textured paint with nothing on it."""
+    rng = np.random.default_rng(9)
+    noise = ndimage.gaussian_filter(rng.uniform(0, 1, (H, W, 3)), (1.1, 1.1, 0))
+    noise = (noise - noise.mean()) / noise.std()
+    return Image.fromarray(np.clip(np.array([90, 140, 190]) + 16 * noise, 0, 255).astype(np.uint8)).convert('RGBA')
+
+
+def hanging(*centres):
+    """Orange lanterns on cords under beams."""
+    picture = sky()
+    d = ImageDraw.Draw(picture)
+    for cx in centres or (160,):
+        d.rectangle((cx - 40, 18, cx + 40, 27), fill=(90, 60, 40, 255))
+        d.line([(cx, 28), (cx, 82)], fill=(40, 30, 20, 255), width=3)
+        d.ellipse((cx - 16, 80, cx + 16, 116), fill=(255, 140, 30, 255), outline=(110, 50, 10, 255), width=2)
+    return np.array(picture)
+
+
+def lantern(cx=160, **more):
+    half = [(4, 29), (4, 78), (14, 81), (19, 92), (19, 104), (14, 115), (4, 119)]
+    points = [[cx + x, y] for x, y in half] + [[cx - x, y] for x, y in reversed(half)]
+    return {'name': f'lantern{cx}', 'kind': 'swing', 'polygon': points, 'pivot': [cx, 28], **more}
+
+
+def lit(frame, left=0, right=W):
+    """Where the lanterns' orange is, between two columns: (mean x, how many pixels)."""
+    part = frame[:, left:right]
+    ys, xs = np.nonzero((part[..., 0] > 200) & (part[..., 1] > 90) & (part[..., 1] < 180) & (part[..., 2] < 90))
+    return xs.mean() + left, xs.size
+
+
+def scene_of(*regions, **more):
+    return {'size': [W, H], 'regions': list(regions), **more}
+
+
+class Seamless(unittest.TestCase):
+    def closes(self, picture, spec_, seconds, fps, frames):
+        movers, count = living._stage(picture, spec_, seconds, fps)
+        camera = living._camera_for(picture, spec_, count / fps)
+        again = living._render(picture, movers, 1.0)
+        if camera:
+            again = camera.view(again, 1.0)
+        self.assertLessEqual(np.abs(again.astype(int) - frames[0]).max(), 1)
+        steps = [np.abs(a.astype(int) - b).mean() for a, b in zip(frames, frames[1:])]
+        self.assertLess(np.abs(frames[-1].astype(int) - frames[0]).mean(), 1.6 * max(steps))
+
+
+class Swinging(Seamless):
+    def test_it_rocks_round_the_pivot_and_the_loop_closes(self):
+        picture = hanging()
+        spec_ = scene_of(lantern(amount=2))                                  # 8 degrees each way
+        frames = living.frames(picture, spec_, seconds=3, fps=8)
+        self.assertEqual(len(frames), 24)
+        self.assertTrue(np.array_equal(frames[0], picture))
+        xs, sizes = zip(*[lit(f) for f in frames])
+        self.assertGreater(max(xs) - min(xs), 14)                            # 70 px under the pivot
+        self.assertLess(max(xs) - min(xs), 24)
+        self.assertAlmostEqual(xs[6] + xs[18], 2 * xs[0], delta=1.5)         # as far one way as the other
+        self.assertTrue(np.array_equal(frames[12], picture))                 # one cycle: through rest half way
+        self.assertLess(max(sizes) - min(sizes), 0.08 * sizes[0])            # the same lantern all the way
+        self.closes(picture, spec_, 3, 8, frames)
+
+    def test_only_the_sweep_changes_and_the_support_stays(self):
+        picture = hanging()
+        spec_ = scene_of(lantern(amount=2))
+        (name, kind, mask), = living.reach(picture, spec_, 3, 8)
+        yy, xx = np.mgrid[0:H, 0:W] + 0.5
+        self.assertFalse((mask & ((np.abs(xx - 160) > 40) | (yy > 135))).any())
+        frames = living.frames(picture, spec_, seconds=3, fps=8)
+        for frame in frames:
+            self.assertTrue(np.array_equal(frame[~mask], picture[~mask]))
+            self.assertLessEqual(np.abs(frame[18:28, 120:201].astype(int) - picture[18:28, 120:201]).max(), 6)
+        behind = np.array(sky()).astype(float)
+        for i, (left, right) in ((6, (170, 176)), (18, (144, 150))):      # where its side was, sky again
+            now, clean = frames[i][94:103, left:right, :3], behind[94:103, left:right, :3]
+            self.assertLess(np.abs(now.mean(axis=(0, 1)) - clean.mean(axis=(0, 1))).max(), 30, f'frame {i}')
+
+    def test_what_a_swing_needs(self):
+        with self.assertRaisesRegex(ValueError, 'hangs from'):
+            living.validate(scene_of({'kind': 'swing', 'box': [1, 1, 30, 30]}))
+        with self.assertRaisesRegex(ValueError, 'pivot is far away'):
+            living.frames(hanging(), scene_of(lantern(pivot=[160, -900])), seconds=1, fps=2)
+
+
+class Phases(Seamless):
+    def test_neighbours_fall_out_of_step(self):
+        picture = hanging(90, 230)
+        spec_ = scene_of(lantern(90, amount=2), lantern(230, amount=2, phase=0.5))
+        frames = living.frames(picture, spec_, seconds=3, fps=8)
+        self.assertTrue(np.array_equal(frames[0], picture))
+        one, other = lit(frames[6], 0, 160)[0] - 90, lit(frames[6], 160, W)[0] - 230
+        self.assertGreater(abs(one), 5)
+        self.assertGreater(abs(other), 5)
+        self.assertLess(one * other, 0)                                      # they part ways
+        self.closes(picture, spec_, 3, 8, frames)
+
+    def test_every_phased_kind_starts_on_the_painting_and_closes(self):
+        picture = painting()
+        for name in ('pond', 'tree', 'flag', 'torch', 'chimney', 'sky', 'lamp', 'balloon'):
+            with self.subTest(name):
+                plain, late = spec(name), spec(name)
+                late['regions'][0]['phase'] = 0.3
+                frames = living.frames(picture, late, seconds=4, fps=6)
+                self.assertTrue(np.array_equal(frames[0], picture))
+                self.closes(picture, late, 4, 6, frames)
+                other = living.frames(picture, plain, seconds=4, fps=6)
+                self.assertTrue(any(np.abs(a.astype(int) - b).max() > 6 for a, b in zip(frames, other)))
+                self.assertTrue(any((f != picture).any() for f in frames))
+
+    def test_a_lamp_started_at_its_peak_dims_from_the_painted_light(self):
+        picture = painting()
+        late = spec('lamp')
+        late['regions'][0]['phase'] = 0.5
+        frames = living.frames(picture, late, seconds=4, fps=4)
+        self.assertTrue(all((f <= picture.astype(int) + 0).all() for f in frames))
+        darkest = min(frames, key=lambda f: int(f[40:62, 196:214, :3].sum()))
+        self.assertLess(int(darkest[40:62, 196:214, :3].sum()), 0.97 * int(picture[40:62, 196:214, :3].sum()))
+        r, g, b = darkest[50, 205, :3].astype(float) / picture[50, 205, :3]
+        self.assertGreater(r, b)                                             # warmer, not greyer
+
+    def test_a_bad_phase_is_named(self):
+        for wrong in (1.5, -0.1, 'late', True):
+            with self.assertRaisesRegex(ValueError, '"phase" is a number from 0 to 1'):
+                living.validate(scene_of({'kind': 'glow', 'box': [1, 1, 30, 30], 'phase': wrong}))
+
+
+class Cameras(Seamless):
+    def bars(self):
+        """Two dark posts on flat paint, one where the camera area will be and one outside it."""
+        picture = np.full((H, W, 4), (170, 190, 215, 255), np.uint8)
+        picture[80:160, 158:163, :3] = 40
+        picture[80:160, 38:43, :3] = 40
+        return picture
+
+    def view(self, depth=0.2, **more):
+        camera = {'depth': depth, 'areas': [{'box': [80, 50, 160, 140], 'depth': 2}], **more}
+        return scene_of(camera=camera)
+
+    def post(self, frame, left, right):
+        dark = np.clip(170.0 - frame[120, left:right, 0], 0, None)
+        return float((dark * np.arange(left, right)).sum() / dark.sum())
+
+    def test_frame_0_is_the_painting_and_the_loop_closes(self):
+        picture = painting()
+        spec_ = self.view()
+        frames = living.frames(picture, spec_, seconds=8, fps=3)
+        self.assertEqual(len(frames), 24)
+        self.assertTrue(np.array_equal(frames[0], picture))
+        self.assertTrue(np.abs(frames[6].astype(int) - picture).mean() > 2)
+        self.closes(picture, spec_, 8, 3, frames)
+
+    def test_near_slides_against_far_sharp_and_the_border_holds(self):
+        picture = self.bars()
+        frames = living.frames(picture, self.view(), seconds=8, fps=3)
+        near, far = self.post(frames[6], 140, 185), self.post(frames[6], 20, 65)
+        self.assertGreater(near - 160.5, 3)
+        self.assertLess(far - 40.5, -2)
+        self.assertLess(frames[6][120, 140:185, 0].min(), 55, 'the post is as dark as painted')
+        self.assertLessEqual(int((frames[6][120, 140:185, 0] < 105).sum()), 6, 'and no wider')
+        for frame in frames:
+            for edge, was in ((frame[0], picture[0]), (frame[-1], picture[-1]),
+                              (frame[:, 0], picture[:, 0]), (frame[:, -1], picture[:, -1])):
+                self.assertTrue(np.array_equal(edge, was))
+
+    def test_fine_paint_keeps_its_contrast(self):
+        picture = self.bars()
+        picture[90:150, 130:190, :3] = np.where((np.arange(60) // 2 % 2)[None, :, None], 200, 60)
+        frame = living.frames(picture, self.view(), seconds=8, fps=3)[6]
+        self.assertTrue((frame[100:140, 140:180] != picture[100:140, 140:180]).any())
+        self.assertGreater(frame[100:140, 140:180, 0].std(), 0.85 * picture[100:140, 140:180, 0].std())
+
+    def test_what_is_at_the_still_depth_stays(self):
+        picture = painting()
+        frames = living.frames(picture, self.view(depth=1.0), seconds=8, fps=3)
+        for frame in frames:
+            self.assertTrue(np.array_equal(frame[:, :30], picture[:, :30]))
+        self.assertTrue((frames[6] != picture).any())
+
+    def test_check_judges_the_regions_without_it(self):
+        report = living.check(painting(), dict(spec('pond', 'balloon'), camera=self.view()['camera']), 8, 3)
+        self.assertEqual((report['outside_max_difference'], report['rest_max_difference']), (0, 0))
+        self.assertEqual(report['problems'], [])
+        self.assertGreater(report['camera']['slides_px'], 3)
+        report = living.check(painting(), scene_of(camera={}), 4, 3)
+        self.assertEqual(len(report['problems']), 1)
+        self.assertIn('camera: moves nothing', report['problems'][0])
+
+    def test_a_walkable_layer_says_no(self):
+        with self.assertRaisesRegex(ValueError, 'walkable page'):
+            living.patches(painting(), dict(spec('pond'), camera=self.view()['camera']), 4, 6)
+
+    def test_mistakes_say_what_to_do(self):
+        for camera, say in (([1], '"camera" is an object'), ({'zoom': 2}, 'camera: unknown key'),
+                            ({'amount': 9}, 'camera: "amount"'), ({'areas': {}}, '"areas" is a list'),
+                            ({'areas': [{'box': [1, 1, 30, 30]}]}, 'needs "depth"'),
+                            ({'areas': [{'depth': 1}]}, 'camera area 1: needs "polygon"')):
+            with self.assertRaisesRegex(ValueError, say):
+                living.validate(scene_of(camera=camera))
+
+    def test_overlay_shows_the_areas(self):
+        picture = painting()
+        plain = np.array(living.overlay(picture, scene_of()))
+        shown = np.array(living.overlay(picture, self.view()))
+        self.assertTrue((plain != shown).any())
+
+
 class Commands(unittest.TestCase):
     def run_command(self, *words):
         parser = argparse.ArgumentParser()
@@ -346,8 +555,9 @@ class Commands(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '--force'):
                 self.run_command('init', picture)
             every = starter.read_text().replace('  // {', '  {')              # all examples switched on
-            (folder / 'every.json').write_text(every)
-            self.assertEqual(len(living.load(folder / 'every.json')['regions']), 13)
+            (folder / 'every.json').write_text(every.replace('// "camera"', '"camera"'))
+            self.assertEqual(len(living.load(folder / 'every.json')['regions']), 14)
+            self.assertEqual(len(living.load(folder / 'every.json')['camera']['areas']), 1)
             friend = Image.new('RGBA', (40, 60), (0, 0, 0, 0))                 # the walker the example names
             ImageDraw.Draw(friend).ellipse((8, 4, 32, 58), fill=(120, 70, 160, 255))
             friend.save(folder / 'walker.png')
@@ -370,6 +580,14 @@ class Commands(unittest.TestCase):
             self.assertEqual(code, 0, said)
             self.assertTrue((folder / 'check' / 'motion.png').is_file())
             self.assertTrue((folder / 'check' / 'living_check.json').is_file())
+
+            starter.write_text(json.dumps({'size': [W, H], 'regions': [], 'camera': {
+                'depth': 0.3, 'areas': [{'box': [80, 60, 160, 120], 'depth': 1.5}]}}))
+            code, said = self.run_command('animate', picture, '-o', folder / 'sway', '--seconds', 2,
+                                          '--fps', 4, '--format', 'frames')
+            self.assertEqual(code, 0)
+            self.assertIn('a camera', said)
+            self.assertEqual(len(list((folder / 'sway' / 'frames').glob('*.png'))), 8)
 
 
 if __name__ == '__main__':

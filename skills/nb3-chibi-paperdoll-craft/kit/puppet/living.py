@@ -12,6 +12,7 @@ the banner is. Each region then moves in its own calm, looping way:
     cloth      a banner or awning waves from its held edge
     float      an object is lifted out, the spot behind it filled, and it bobs
     spin       windmill blades or a wheel turn around a pivot, filled behind
+    swing      a lantern, basket, sign or cable car is lifted out and rocks about its pivot
     particles  petals, leaves, fireflies, snow or sparkles inside a box
     character  someone painted in the picture breathes, blinks, waves (cast.py)
     walker     a separate painted character walks a path through the picture (cast.py)
@@ -20,7 +21,9 @@ What moves is the painting's own paint, moved; glow, flame, water and cloth also
 light or shade it a little. The only new paint is particles, a walker, and the soft
 blend of surrounding colours put behind a lifted object (never seen at rest). Nothing
 outside a region changes by a byte, every loop closes, and the first frame is the
-painting itself (a walker, snow, petals, leaves and fireflies are added to it).
+painting itself (a walker, snow, petals, leaves and fireflies are added to it). "phase"
+sets a region out of step with its neighbours; a "camera" then slides the finished
+frame by depth, as if the viewer moved a little.
 """
 
 import json
@@ -37,14 +40,19 @@ from . import effects, export, matte
 from .puppet import Animation
 
 TAU = 2.0 * math.pi
-KINDS = ("water", "foliage", "flame", "glow", "smoke", "cloud", "cloth", "float", "spin", "particles")
+KINDS = ("water", "foliage", "flame", "glow", "smoke", "cloud", "cloth", "float", "spin", "swing", "particles")
 STYLES = ("petals", "leaves", "fireflies", "snow", "sparkles")
 ANCHORS = ("bottom", "top", "left", "right", "none")
 HELD = {"foliage": "bottom", "flame": "bottom", "cloth": "top", "smoke": "bottom"}
 FLOWS = {"down": (0.0, 1.0), "up": (0.0, -1.0), "left": (-1.0, 0.0), "right": (1.0, 0.0)}
 PERIOD = {"water": 2.0, "pour": 1.0, "foliage": 4.0, "flame": 1.0, "glow": 4.0, "smoke": 2.0, "cloud": 8.0,
-          "cloth": 2.0, "float": 4.0, "spin": 4.0, "fireflies": 4.0, "sparkles": 2.0}        # seconds
-KEYS = ("name", "kind", "polygon", "box", "amount", "speed", "anchor", "pivot", "count", "style", "color", "flow")
+          "cloth": 2.0, "float": 4.0, "spin": 4.0, "swing": 3.0, "fireflies": 4.0, "sparkles": 2.0,
+          "camera": 8.0}                                                                     # seconds
+KEYS = ("name", "kind", "polygon", "box", "amount", "speed", "anchor", "pivot", "count", "style", "color", "flow",
+        "phase")
+CAMERA_KEYS = ("amount", "speed", "depth", "still", "areas", "note", "comment")
+AREA_KEYS = ("name", "polygon", "box", "depth", "note", "comment")
+SWING = math.radians(4.0)                      # how far "amount": 1 rocks a hanging thing, each way
 TINTS = {"petals": ("#ffc4d8", "#ffe3ec", "#ff9fbd"), "leaves": ("#9cc44a", "#c9b347", "#e2963a", "#6fa63a"),
          "snow": ("#ffffff", "#e9f2ff"), "fireflies": ("#fff0a0", "#dcff94"),
          "sparkles": ("#fff3bd", "#ffffff", "#c9ecff")}
@@ -104,19 +112,7 @@ def validate(spec, folder=None):
         unknown = [k for k in r if k not in KEYS and not k.startswith("_") and k not in ("note", "comment")]
         if unknown:
             raise ValueError(f"{where}: unknown key {unknown[0]!r}; the keys are {', '.join(KEYS)}")
-        polygon = r.get("polygon")
-        if polygon is None:
-            box = r.get("box")
-            if not (_numbers(box, 4) and box[2] > 0 and box[3] > 0):
-                raise ValueError(f'{where}: needs "polygon": [[x, y], ...] or "box": [x, y, width, height]')
-            x, y, bw, bh = box
-            polygon = [[x, y], [x + bw, y], [x + bw, y + bh], [x, y + bh]]
-        if not (isinstance(polygon, list) and len(polygon) >= 3 and all(_numbers(q, 2) for q in polygon)):
-            raise ValueError(f'{where}: "polygon" is three or more [x, y] points')
-        xs, ys = [q[0] for q in polygon], [q[1] for q in polygon]
-        if min(max(xs), w) - max(min(xs), 0) < 2 or min(max(ys), h) - max(min(ys), 0) < 2:
-            raise ValueError(f"{where}: lies outside the {w}x{h} picture, or is thinner than 2 pixels")
-        r.update(name=name, kind=kind, polygon=[[float(x), float(y)] for x, y in polygon])
+        r.update(name=name, kind=kind, polygon=_outline(r, where, w, h))
         for key, low in (("amount", 0.0), ("speed", -20.0)):
             value = r.setdefault(key, 1.0)
             if not (_numbers([value], 1) and low <= value <= 20.0):
@@ -129,8 +125,12 @@ def validate(spec, folder=None):
         count = r.get("count")
         if count is not None and not (isinstance(count, int) and 1 <= count <= 1000):
             raise ValueError(f'{where}: "count" is a whole number from 1 to 1000')
-        if kind == "spin" and not _numbers(r.get("pivot"), 2):
-            raise ValueError(f'{where}: needs "pivot": [x, y], the hub it turns around')
+        if kind in ("spin", "swing") and not _numbers(r.get("pivot"), 2):
+            what = "the hub it turns around" if kind == "spin" else "the point it hangs from"
+            raise ValueError(f'{where}: needs "pivot": [x, y], {what}')
+        phase = r.setdefault("phase", 0.0)
+        if not (_numbers([phase], 1) and 0.0 <= phase <= 1.0):
+            raise ValueError(f'{where}: "phase" is a number from 0 to 1, how far into its cycle it is')
         if kind == "particles" and r.setdefault("style", "petals") not in STYLES:
             raise ValueError(f'{where}: "style" is one of {", ".join(STYLES)}')
         colour = r.get("color")
@@ -140,7 +140,58 @@ def validate(spec, folder=None):
                     all(isinstance(c, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", c) for c in colours)):
                 raise ValueError(f'{where}: "color" is "#rrggbb" or a list of them')
         regions.append(r)
-    return {**spec, "size": [w, h], "regions": regions}
+    out = {**spec, "size": [w, h], "regions": regions}
+    if spec.get("camera") is not None:
+        out["camera"] = _camera_spec(spec["camera"], w, h)
+    return out
+
+
+def _outline(r, where, w, h):
+    """The polygon of a region or a camera area: its "polygon", or the corners of its "box"."""
+    polygon = r.get("polygon")
+    if polygon is None:
+        box = r.get("box")
+        if not (_numbers(box, 4) and box[2] > 0 and box[3] > 0):
+            raise ValueError(f'{where}: needs "polygon": [[x, y], ...] or "box": [x, y, width, height]')
+        x, y, bw, bh = box
+        polygon = [[x, y], [x + bw, y], [x + bw, y + bh], [x, y + bh]]
+    if not (isinstance(polygon, list) and len(polygon) >= 3 and all(_numbers(q, 2) for q in polygon)):
+        raise ValueError(f'{where}: "polygon" is three or more [x, y] points')
+    xs, ys = [q[0] for q in polygon], [q[1] for q in polygon]
+    if min(max(xs), w) - max(min(xs), 0) < 2 or min(max(ys), h) - max(min(ys), 0) < 2:
+        raise ValueError(f"{where}: lies outside the {w}x{h} picture, or is thinner than 2 pixels")
+    return [[float(x), float(y)] for x, y in polygon]
+
+
+def _camera_spec(camera, w, h):
+    """The "camera" of a spec, checked, with its defaults filled in."""
+    if not isinstance(camera, dict):
+        raise ValueError('"camera" is an object: {"depth": 0.5, "areas": [{"box": [x, y, w, h], "depth": 1}]}')
+    unknown = [k for k in camera if k not in CAMERA_KEYS and not k.startswith("_")]
+    if unknown:
+        raise ValueError(f"camera: unknown key {unknown[0]!r}; the keys are {', '.join(CAMERA_KEYS)}")
+    out = dict(camera)
+    for key, usual, low, high in (("amount", 1.0, 0.0, 3.0), ("speed", 1.0, -20.0, 20.0),
+                                  ("depth", 1.0, 0.0, 3.0), ("still", 1.0, 0.0, 3.0)):
+        value = out.setdefault(key, usual)
+        if not (_numbers([value], 1) and low <= value <= high):
+            raise ValueError(f'camera: "{key}" is a number from {low:g} to {high:g}, not {value!r}')
+    areas = out.setdefault("areas", [])
+    if not isinstance(areas, list):
+        raise ValueError('camera: "areas" is a list of {"polygon" or "box", "depth"}')
+    out["areas"] = []
+    for i, area in enumerate(areas):
+        where = f"camera area {i + 1}"
+        if not isinstance(area, dict):
+            raise ValueError(f"{where} is not an object")
+        unknown = [k for k in area if k not in AREA_KEYS and not k.startswith("_")]
+        if unknown:
+            raise ValueError(f"{where}: unknown key {unknown[0]!r}; the keys are {', '.join(AREA_KEYS)}")
+        depth = area.get("depth")
+        if not (_numbers([depth], 1) and 0.0 <= depth <= 3.0):
+            raise ValueError(f'{where}: needs "depth": a number from 0 (far) to 3 (near)')
+        out["areas"].append(dict(area, polygon=_outline(area, where, w, h)))
+    return out
 
 
 def load(path):
@@ -286,6 +337,32 @@ def _cycles(duration, speed, period):
     return int(math.copysign(max(1, math.floor(abs(speed) * duration / period + 0.5)), speed))
 
 
+def _unit(size):
+    """About one pixel of a 1000 px painting, in this one."""
+    w, h = size
+    long = min(max(w, h), 2 * max(min(w, h), 540))           # a panorama is not a huge painting
+    return max(0.7, long / 1000.0)
+
+
+def _from_start(cycles, phase):
+    """A sine that has run `cycles` since it was `phase` of a cycle on, measured from where it was then."""
+    return math.sin(TAU * (cycles + phase)) - math.sin(TAU * phase)
+
+
+def _later(field, at):
+    """A bend taken `at` (a share of the loop) later, but still measured from the painting, so frame 0
+    stays exact: neighbours with another "phase" do not move in step."""
+    rest, rest_light = field(at)
+
+    def shifted(t):
+        copies, light = field(t + at)
+        copies = [(w, dx - x, dy - y) for (w, dx, dy), (_, x, y) in zip(copies, rest)]
+        if light is not None:
+            light = light - rest_light + 1.0
+        return copies, light
+    return shifted
+
+
 class _Mover:
     """One region at work. `window` is what it looks at, `reach` the pixels it may ever change."""
 
@@ -300,8 +377,8 @@ class _Mover:
         self.amount, self.speed = float(region["amount"]), float(region["speed"])
         self.anchor, self.flow = region["anchor"], region.get("flow")
         self.duration = duration
-        long = min(max(W, H), 2 * max(min(W, H), 540))           # a panorama is not a huge painting
-        self.unit = max(0.7, long / 1000.0)                       # about a pixel of a 1000 px painting
+        self.phase = float(region["phase"])
+        self.unit = _unit(self.size)
         xs, ys = zip(*region["polygon"])
         self.bbox = (min(xs), min(ys), max(xs), max(ys))
         self.width, self.height = self.bbox[2] - self.bbox[0], self.bbox[3] - self.bbox[1]
@@ -516,6 +593,10 @@ class _Warp(_Mover):
             apart = np.abs(rgb - behind).max(axis=2)[self.rows, self.cols]
             self.paint = np.clip((apart - 12.0) / 30.0, 0.0, 1.0).astype(np.float32)
         self.field, peak = BENDS[self.kind](self)
+        if self.phase and not self.flow:               # a stream or a running river is never "in step"
+            n = _cycles(duration, self.speed, PERIOD[self.kind])
+            if n:
+                self.field = _later(self.field, self.phase / n)
         small = max(min(self.width, self.height), 1.0)
         rim = {"cloud": min(0.25 * small, 40 * self.unit), "flame": min(0.15 * small, 6 * self.unit)}
         rim = rim.get(self.kind, min(0.2 * small, 18 * self.unit))
@@ -556,7 +637,10 @@ class _Warp(_Mover):
 # ------------------------------------------------------------------ light
 
 class _Glow(_Mover):
-    """Lamps, windows and crystals: the bright paint swells with light of its own colour."""
+    """Lamps, windows and crystals: the bright paint swells with light of its own colour.
+
+    With a "phase" the breath starts part way and so also falls below the painted
+    light; the lamp is then dimmed in its own hue (a warm one turns amber, not grey)."""
 
     layer = 3
 
@@ -569,14 +653,15 @@ class _Glow(_Mover):
         lum = rgb @ matte.LUMA
         small = max(min(self.width, self.height), 1.0)
         solid = self.reach & (pixels[..., 3] > 0)
-        light = np.zeros(lum.shape, np.float32)
+        light, bright = np.zeros(lum.shape, np.float32), np.zeros(lum.shape, np.float32)
         tint = np.full(3, 255.0, np.float32)
         if solid.any():
             low, high = np.percentile(lum[solid], (60, 97))
             bright = np.clip((lum - low) / max(high - low, 12.0), 0, 1) * solid
             halo = ndimage.gaussian_filter(bright, min(max(0.12 * small, 1.5), 12 * self.unit))
             light = np.maximum(bright * 0.85, halo / max(float(halo.max()), 1e-6))
-            light = light * _feather(self.reach, min(max(0.2 * small, 2.0), 14 * self.unit)) * solid
+            edge = _feather(self.reach, min(max(0.2 * small, 2.0), 14 * self.unit)) * solid
+            light, bright = light * edge, bright * edge
             tint = rgb[solid & (lum >= np.percentile(lum[solid], 90))].mean(axis=0)
             tint = tint * (255.0 / max(float(tint.max()), 1.0))
             tint = tint + (255.0 - tint) * 0.2
@@ -585,15 +670,23 @@ class _Glow(_Mover):
             tint = matte.parse_colour(colour if isinstance(colour, str) else colour[0])
         self.rows, self.cols = np.nonzero(light > 1.0 / 255.0)
         self.light = light[self.rows, self.cols][:, None] * (tint / 255.0)
+        own = 0.75 * bright[self.rows, self.cols] + 0.25 * light[self.rows, self.cols]    # less of the halo
+        warm = float(np.clip((tint[0] - tint[2]) / 60.0, -1.0, 1.0))       # a dim warm lamp turns amber
+        dims = np.array([0.8 - 0.5 * warm, 0.85 + 0.15 * max(warm, 0.0), 0.8 + 0.5 * warm], np.float32)
+        self.shade = own[:, None].astype(np.float32) * dims
         self.cycles = _cycles(duration, abs(self.speed), PERIOD["glow"])
 
     def draw(self, frame, t):
-        swell = 0.5 * self.amount * (1.0 - math.cos(TAU * self.cycles * t)) / 2.0
-        if swell < 1e-4:
+        breath = math.cos(TAU * self.phase) - math.cos(TAU * (self.cycles * t + self.phase))
+        swell = 0.5 * self.amount * breath / 2.0
+        if abs(swell) < 1e-4:
             return
         area = self.cut(frame)
         pixels = area[self.rows, self.cols].astype(np.float32)
-        pixels[:, :3] = 255.0 - (255.0 - pixels[:, :3]) * (1.0 - np.minimum(swell * self.light, 1.0))
+        if swell > 0:
+            pixels[:, :3] = 255.0 - (255.0 - pixels[:, :3]) * (1.0 - np.minimum(swell * self.light, 1.0))
+        else:
+            pixels[:, :3] *= 1.0 - np.minimum(-0.5 * swell * self.shade, 1.0)
         area[self.rows, self.cols] = _bytes(pixels)
 
 
@@ -619,8 +712,24 @@ def _alien(solid, band, inner, ring, span=12):
     return alien
 
 
+def _runs_on(solid, hole, band, span=8, like=12.0):
+    """The pixels of the hole (among "band") that look like paint just outside it, so were never behind."""
+    h, w = hole.shape
+    ys, xs = np.nonzero(hole & band)
+    own = solid[ys, xs]
+    nearest = np.full(ys.size, 255.0, np.float32)
+    for dy in range(-span, span + 1):
+        y = np.clip(ys + dy, 0, h - 1)
+        for dx in range(-span, span + 1):
+            x = np.clip(xs + dx, 0, w - 1)
+            np.minimum(nearest, np.where(hole[y, x], 255.0, np.abs(solid[y, x] - own).max(axis=1)), out=nearest)
+    stays = np.zeros((h, w), bool)
+    stays[ys, xs] = nearest < like
+    return stays
+
+
 class _Object(_Mover):
-    """float and spin: the object leaves its place, the place is filled, the object moves."""
+    """float, spin and swing: the object leaves its place, the place is filled, the object moves."""
 
     layer = 2
 
@@ -638,8 +747,11 @@ class _Object(_Mover):
         if self.kind == "float":
             self.travel = travel
             self.cycles = _cycles(duration, self.speed, PERIOD["float"])
+            travel *= 1.0 + abs(math.sin(TAU * self.phase))      # from where it started, it may go further
             pad = int(math.ceil(travel)) + 3
             self.window = _window((cols.min(), rows.min(), cols.max() + 1, rows.max() + 1), pad, self.size)
+        elif self.kind == "swing":
+            self._hang(region, rows, cols, duration)
         else:
             self.pivot = px, py = [float(v) for v in region["pivot"]]
             radius = float(np.hypot(cols + 0.5 - px, rows + 0.5 - py).max()) + 2.0
@@ -657,6 +769,8 @@ class _Object(_Mover):
             pad = int(math.ceil(travel)) + 3
             self.reach = ndimage.maximum_filter1d(self.mask, 2 * pad + 1, axis=0, mode="constant")
             self.reach = ndimage.maximum_filter1d(self.reach, 5, axis=1, mode="constant")
+        elif self.kind == "swing":
+            self.reach = self._swept()
         else:
             x0, y0, x1, y1 = self.window
             Y, X = np.mgrid[y0:y1, x0:x1] + 0.5
@@ -664,9 +778,71 @@ class _Object(_Mover):
         self.rows, self.cols = np.nonzero(self.reach)
         core = ndimage.binary_erosion(inside, iterations=grow)
         layer = self._separate(pixels, fill, core, ndimage.binary_dilation(inside, iterations=grow), self.mask)
+        self.missed = None
+        if self.kind == "swing":
+            self._hinge(pixels)
+            self._carry(pixels, fill, layer, inside, grow)
+            self.fill = fill[self.mask]
         self.soft = [np.pad(layer[..., c], 4) for c in range(5)]
         self.coeffs = [ndimage.spline_filter(channel, order=3, mode="mirror") for channel in self.soft[:4]]
         self.deep = ndimage.minimum_filter(self.soft[4], 3)                  # where cubic cannot ring
+
+    def _hang(self, region, rows, cols, duration):
+        """A pendulum: how far it rocks, and a window that holds all of its sweep."""
+        self.pivot = px, py = [float(v) for v in region["pivot"]]
+        dx, dy = cols + 0.5 - px, rows + 0.5 - py
+        radius = float(np.hypot(dx, dy).max()) + 2.0
+        if radius > 1.5 * max(self.size):
+            raise ValueError(f'region "{self.name}": the pivot is far away from the polygon')
+        self.cycles = _cycles(duration, self.speed, PERIOD["swing"])
+        self.swing = SWING * self.amount / TAU                             # the amplitude, in turns
+        lean = math.sin(TAU * self.phase)                                  # from where it started, lopsided
+        low, high = -self.swing * (1.0 + lean), self.swing * (1.0 - lean)
+        flat = np.zeros((rows.max() - rows.min() + 1, cols.max() - cols.min() + 1), bool)
+        flat[rows - rows.min(), cols - cols.min()] = True
+        y, x = np.nonzero(flat & ~ndimage.binary_erosion(flat))           # its outline sweeps all that is new
+        dx, dy = x + cols.min() + 0.5 - px, y + rows.min() + 0.5 - py
+        angles = TAU * np.linspace(low, high, 2 + int((high - low) * TAU * radius))[:, None]
+        c, s = np.cos(angles), np.sin(angles)
+        self.sweep = (px + c * dx - s * dy, py + s * dx + c * dy)      # where its pixels go, angle by angle
+        xs, ys = self.sweep
+        self.window = _window((xs.min(), ys.min(), xs.max(), ys.max()), 3, self.size)
+
+    def _hinge(self, pixels):
+        """Near the pivot the swing moves next to nothing, and there the thing meets its support:
+        the painting stays there, fading into the moved thing where the move passes a pixel."""
+        x0, y0, x1, y1 = self.window
+        Y, X = np.mgrid[y0:y1, x0:x1] + 0.5
+        most = max(TAU * self.swing, 1e-3)                            # radians
+        near, far = min(0.5 / most, 8 * self.unit), min(1.6 / most, 20 * self.unit)
+        keep = 1.0 - _ease((np.hypot(X - self.pivot[0], Y - self.pivot[1]) - near) / max(far - near, 1.0))
+        self.hinge = np.nonzero((keep > 0) & self.reach)
+        self.kept = keep[self.hinge].astype(np.float32)[:, None], _premultiplied(pixels[self.hinge])
+
+    def _carry(self, pixels, fill, layer, inside, grow):
+        """Changes "fill" and "layer" in place. Away from the thing, paint in the hole that runs on
+        from just outside it (a beam, a post beside the thing) stays as it is. What the cut-out still
+        misses of the traced paint (thin cords) and right round the thing (its painted rim) rides
+        along, so a small swing flows out of the painting instead of a rim flashing back at rest."""
+        solid = _premultiplied(pixels)
+        far = ndimage.distance_transform_edt(layer[..., 4] <= 0.5)         # from the thing itself
+        stays = _runs_on(solid, self.mask, (layer[..., 4] < 0.15) & (far > grow))
+        fill[stays], layer[stays] = pixels[stays], 0.0
+        cover = layer[..., 4:]
+        missed = solid - layer[..., :4] - _premultiplied(fill) * (1.0 - cover)
+        missed *= np.maximum(1.0 - _ease((far - grow - 1.0) / 3.0), _feather(inside, 2.0))[..., None]
+        self.missed = [ndimage.spline_filter(np.pad(missed[..., c].astype(np.float64), 4), order=3, mode="mirror")
+                       for c in range(4)]
+
+    def _swept(self):
+        """Every pixel the rocking thing, or the hole it leaves, can touch."""
+        x0, y0, x1, y1 = self.window
+        reach = np.zeros((y1 - y0, x1 - x0), bool)
+        xs, ys = (np.floor(v).astype(np.intp) for v in self.sweep)
+        ok = (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
+        reach[ys[ok] - y0, xs[ok] - x0] = True
+        del self.sweep
+        return ndimage.binary_dilation(reach, iterations=2) | self.mask
 
     @staticmethod
     def _separate(pixels, fill, core, body, hole):
@@ -709,7 +885,7 @@ class _Object(_Mover):
             c, s = math.cos(TAU * turns_or_offset), math.sin(TAU * turns_or_offset)
             px, py = self.pivot
             x, y = px + c * (x - px) + s * (y - py), py - s * (x - px) + c * (y - py)
-        coords = np.stack([y - 0.5 - self.window[1] + 4, x - 0.5 - self.window[0] + 4])
+        coords = every = np.stack([y - 0.5 - self.window[1] + 4, x - 0.5 - self.window[0] + 4])
 
         def read(channel, at, order=1):
             return ndimage.map_coordinates(channel, at, order=order, mode="constant", prefilter=False)
@@ -725,24 +901,29 @@ class _Object(_Mover):
         full = 255.0 * cover[pick]                  # an opaque painting stays opaque to the last level
         a = full if self.opaque else np.clip(values[:, 3], 0.0, full)
         obj[pick, :3], obj[pick, 3] = np.clip(values[:, :3], 0.0, a[:, None]), a
+        if self.missed:
+            obj += np.stack([read(channel, every, 3) for channel in self.missed], 1)
         return obj, cover
 
     def draw(self, frame, t):
         if self.kind == "float":
-            at = -self.travel * math.sin(TAU * self.cycles * t)
+            at = -self.travel * _from_start(self.cycles * t, self.phase)
             resting = abs(at) < 1e-6
-        else:
-            at = self.turns * t
+        else:                                               # turns: all round, or rocking
+            at = self.turns * t if self.kind == "spin" else self.swing * _from_start(self.cycles * t, self.phase)
             resting = abs(at - round(at)) < 1e-9
         area = self.cut(frame)
         # at rest the painting's own pixels go back, unless something behind has moved meanwhile
         untouched = (area[self.mask] == self.fill).all(axis=1) if resting else None
         if not resting or not untouched.all():
             obj, cover = self.moved(at)
-            pick = np.flatnonzero(cover > 1.0 / 512)
+            pick = np.flatnonzero((cover > 1.0 / 512) | (np.abs(obj).max(axis=1) > 0.5))
             rows, cols = self.rows[pick], self.cols[pick]
             under = _premultiplied(area[rows, cols])
             area[rows, cols] = _straight(obj[pick] + under * (1.0 - cover[pick, None]))
+            if self.kind == "swing" and not resting:
+                keep, painted = self.kept
+                area[self.hinge] = _straight(painted * keep + _premultiplied(area[self.hinge]) * (1.0 - keep))
         if resting:
             here = area[self.mask]
             here[untouched] = self.original[untouched]
@@ -896,6 +1077,63 @@ class _Particles(_Mover):
                 part[hit] = _bytes(np.concatenate([colour, over * 255.0], axis=1))
 
 
+# ------------------------------------------------------------------ the camera
+
+class _Camera:
+    """The finished frame seen as if the viewer had moved a little: near paint slides against far.
+
+    Every pixel slides by (its depth - "still") times one small ellipse, from one depth map.
+    Near paint is spread a little and the map softened, so a near thing keeps its shape, the
+    far paint round it gives way, and nothing tears or opens. Toward an edge the motion across
+    it dies away and the outermost pixels are held, so no edge ever shows; at t = 0 nothing
+    moves at all. Cubic sampling keeps it sharp.
+    """
+
+    def __init__(self, rgba, camera, duration):
+        H, W = rgba.shape[:2]
+        self.amount = float(camera["amount"])
+        self.cycles = _cycles(duration, camera["speed"], PERIOD["camera"])
+        step = 8.0 * _unit((W, H)) * self.amount       # pixels one step of depth slides, each way
+        depth = np.full((H, W), camera["depth"], np.float32)
+        for area in camera["areas"]:
+            depth[effects.polygon_mask((H, W), area["polygon"]) > 0.5] = area["depth"]
+        if np.ptp(depth) > 0:
+            soft = max(2.0, 1.2 * step * float(np.ptp(depth)))  # the slide changes slowly, pixel to pixel
+            depth = ndimage.maximum_filter(depth, 2 * int(round(1.5 * soft)) + 1)
+            depth = ndimage.gaussian_filter(depth, soft)
+        slide = (depth - camera["still"]) * step
+        margin = max(1.0, min(6.0 * float(np.abs(slide).max()), 0.25 * min(W, H)))
+        x, y = np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32)
+        left, top = np.minimum(x, W - 1 - x)[None, :], np.minimum(y, H - 1 - y)[:, None]   # to the edges
+        along = slide * (_ease(left / margin) * _ease(top / 2.0)).astype(np.float32)
+        down = slide * (_ease(top / margin) * _ease(left / 2.0)).astype(np.float32)
+        if min(H, W) > 1:                                    # whatever was asked, the picture never folds
+            steepest = max(float(np.abs(np.diff(along, axis=1)).max()), float(np.abs(np.diff(down, axis=0)).max()))
+            if steepest > 0.6:
+                along *= 0.6 / steepest
+                down *= 0.6 / steepest
+        self.moving = np.nonzero((np.abs(along) > 0.02) | (np.abs(down) > 0.02))
+        self.slide = along[self.moving], down[self.moving]
+        self.most = max(float(np.abs(v).max()) for v in self.slide) if self.moving[0].size else 0.0
+
+    def view(self, frame, t):
+        q = TAU * self.cycles * t
+        sx, sy = math.sin(q), 0.3 * (1.0 - math.cos(q))      # a small ellipse through the painting
+        if self.most * max(abs(sx), sy) < 0.02:
+            return frame
+        rows, cols = self.moving
+        along, down = self.slide
+        source = _Patch(frame, (0, 0, frame.shape[1], frame.shape[0]), 4)
+        out = frame.copy()
+        out[rows, cols] = _straight(source.fetch(cols + 0.5 - along * sx, rows + 0.5 - down * sy))
+        return out
+
+
+def _camera_for(rgba, spec, duration):
+    camera = validate(spec).get("camera")
+    return _Camera(rgba, camera, duration) if camera else None
+
+
 # ------------------------------------------------------------------ the animation
 
 def _make(rgba, region, duration):
@@ -903,7 +1141,8 @@ def _make(rgba, region, duration):
     if kind in CAST:
         from . import cast
         return cast.make(rgba, region, duration)
-    maker = {"float": _Object, "spin": _Object, "glow": _Glow, "particles": _Particles}.get(kind, _Warp)
+    maker = {"float": _Object, "spin": _Object, "swing": _Object, "glow": _Glow, "particles": _Particles}
+    maker = maker.get(kind, _Warp)
     return maker(rgba, region, duration)
 
 
@@ -942,17 +1181,25 @@ def _render(rgba, movers, t):
 
 
 def frames(rgba, spec, seconds=4.0, fps=12):
-    """Full HxWx4 uint8 frames of one seamless loop."""
+    """Full HxWx4 uint8 frames of one seamless loop, seen through the "camera" if the spec has one."""
     movers, count = _stage(rgba, spec, seconds, fps)
-    return [_render(rgba, movers, i / count) for i in range(count)]
+    camera = _camera_for(rgba, spec, count / fps)
+    drawn = []
+    for i in range(count):
+        frame = _render(rgba, movers, i / count)
+        drawn.append(camera.view(frame, i / count) if camera else frame)
+    return drawn
 
 
 def patches(rgba, spec, seconds=4.0, fps=12):
     """Only what changes: for every region its box and that box's pixels in every frame.
 
     Replacing (not blending) each box of the painting with frame i of its patch
-    gives frame i of the animation.
+    gives frame i of the animation. A "camera" moves everything, so it has no patches.
     """
+    if validate(spec).get("camera"):
+        raise ValueError('a walkable page has a parallax of its own and cannot take a "camera", which moves '
+                         "the whole picture: take \"camera\" out of this layer's living file")
     movers, count = _stage(rgba, spec, seconds, fps)
     out = [{"name": m.name, "box": m.box, "fps": float(fps), "frames": []} for m in movers]
     for i in range(count):
@@ -964,7 +1211,7 @@ def patches(rgba, spec, seconds=4.0, fps=12):
 
 
 def reach(rgba, spec, seconds=4.0, fps=12):
-    """[(name, kind, HxW bool mask)]: the only pixels each region can ever change."""
+    """[(name, kind, HxW bool mask)]: the only pixels each region can ever change (camera aside)."""
     out = []
     for m in _stage(rgba, spec, seconds, fps)[0]:
         mask = np.zeros(rgba.shape[:2], bool)
@@ -977,15 +1224,25 @@ def reach(rgba, spec, seconds=4.0, fps=12):
 
 COLOURS = {"water": (30, 110, 240), "foliage": (20, 150, 60), "flame": (240, 90, 20), "glow": (240, 190, 0),
            "smoke": (110, 110, 130), "cloud": (90, 170, 230), "cloth": (210, 40, 90), "float": (150, 60, 220),
-           "spin": (0, 150, 150), "particles": (230, 80, 190),
+           "spin": (0, 150, 150), "swing": (170, 90, 30), "particles": (230, 80, 190),
            "character": (214, 40, 40), "walker": (96, 82, 20)}
+
+
+def _dashed(draw, points, fill, dash=8.0):
+    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+        n = max(1, int(math.hypot(bx - ax, by - ay) / (2 * dash)))
+        for k in range(n):
+            a, b = k / n, (k + 0.55) / n
+            draw.line([(ax + (bx - ax) * a, ay + (by - ay) * a), (ax + (bx - ax) * b, ay + (by - ay) * b)],
+                      fill=fill, width=2)
 
 
 def overlay(rgba, spec=None, path=None, crop=None, min_side=1200):
     """The picture under a grid numbered in picture pixels, with the regions drawn on it.
 
     A region's polygon is filled; where it may change pixels beyond that (float,
-    spin) a thin line shows how far. crop=(x0, y0, x1, y1) zooms in.
+    spin, swing) a thin line shows how far. A camera's areas are dashed, each with
+    its depth. crop=(x0, y0, x1, y1) zooms in.
     """
     h, w = rgba.shape[:2]
     x0, y0, x1, y1 = crop if crop else (0, 0, w, h)
@@ -1022,7 +1279,7 @@ def overlay(rgba, spec=None, path=None, crop=None, min_side=1200):
             for y, x in zip(*np.nonzero(rim)):
                 px, py = at(x + m.window[0] + 0.5, y + m.window[1] + 0.5)
                 d.ellipse((px - 1, py - 1, px + 1, py + 1), fill=colour + (200,))
-        if m.kind == "spin":
+        if m.kind in ("spin", "swing"):
             px, py = at(*m.pivot)
             dot = (px - 6, py - 6, px + 6, py + 6)
             d.ellipse(dot, fill=colour + (255,), outline=(255, 255, 255, 255), width=2)
@@ -1040,6 +1297,16 @@ def overlay(rgba, spec=None, path=None, crop=None, min_side=1200):
         held = f" ({m.anchor} held)" if m.anchor != "none" else ""
         d.text((px, py), label + held, fill=(255, 255, 255, 255), stroke_width=2,
                stroke_fill=COLOURS[m.kind] + (255,))
+    camera = validate(spec).get("camera") if spec else None
+    if camera:
+        for area in camera["areas"]:
+            points = [at(x, y) for x, y in area["polygon"]]
+            _dashed(d, points, (20, 20, 20, 255))
+            d.text((min(max(30, points[0][0] + 3), base.width - 80), min(max(16, points[0][1] - 14), base.height - 30)),
+                   f"depth {area['depth']:g}", fill=(20, 20, 20, 255), stroke_width=2, stroke_fill=(255, 255, 255, 255))
+        d.text((30, base.height - 16), f"camera: depth {camera['depth']:g} outside the dashed areas, "
+               f"{camera['still']:g} stays still", fill=(20, 20, 20, 255), stroke_width=2,
+               stroke_fill=(255, 255, 255, 255))
     ink, halo = (0, 0, 0, 255), (255, 255, 255, 220)
     for x in across:
         d.text((at(x, y0)[0] + 2, 2), str(x), fill=ink, stroke_width=2, stroke_fill=halo)
@@ -1061,10 +1328,11 @@ STARTER = """\
 //
 // Every region: "name", "kind", and "polygon": [[x, y], ...] or "box": [x, y, width, height].
 //   Draw bending things (water, foliage, cloth, cloud, smoke) a little LOOSE: their rim stays still.
-//   Draw float and spin objects TIGHT: what is inside them is lifted off the picture.
-//   "flame" is for open fire; a lamp or lantern keeps its shape with "glow".
+//   Draw float, spin and swing objects TIGHT: what is inside them is lifted off the picture.
+//   "flame" is for open fire; a lamp or lantern keeps its shape with "glow" (or "swing" if it hangs).
 // Optional: "amount" (1 normal, 0.5 gentler), "speed" (1 normal, -1 the other way),
-//   "anchor" (the side that is held: bottom, top, left, right, none), "color": "#rrggbb".
+//   "anchor" (the side that is held: bottom, top, left, right, none), "color": "#rrggbb",
+//   "phase" (0 to 1: start part way through the cycle, so neighbours do not move in step).
 // "character" is someone painted in the picture, who then breathes and blinks: trace it closely.
 //   "rig" names its parts (name, polygon, pivot) and eyes in picture pixels, "moves" turns parts,
 //   "clip" is idle (the default) or another clip of `animate`, such as wave or cheer.
@@ -1072,6 +1340,9 @@ STARTER = """\
 //   of its feet, height] points, there and back once a loop; "front" polygons are drawn over it.
 {{
  "size": [{w}, {h}],
+ // As if you moved a little: near things slide against far ones. The depth outside the areas,
+ // the depth that stays still, and areas listed far to near (0 far, 1 middle, up to 3 near).
+ // "camera": {{"depth": 0.4, "still": 1, "areas": [{{"box": [{a}, {d}, {s}, {s}], "depth": 1.4}}]}},
  "regions": [
   // {{"name": "pond", "kind": "water", "polygon": [[{a}, {e}], [{c}, {e}], [{c}, {f}], [{a}, {f}]]}},
   // {{"name": "falls", "kind": "water", "box": [{b}, {d}, {s}, {t}], "flow": "down"}},
@@ -1083,6 +1354,7 @@ STARTER = """\
   // {{"name": "awning", "kind": "cloth", "box": [{a}, {d}, {s}, {t}], "anchor": "top"}},
   // {{"name": "balloon", "kind": "float", "polygon": [[{a}, {d}], [{b}, {d}], [{b}, {e}], [{a}, {e}]]}},
   // {{"name": "mill", "kind": "spin", "polygon": [[{a}, {d}], [{b}, {d}], [{b}, {e}]], "pivot": [{a}, {e}]}},
+  // {{"name": "lantern", "kind": "swing", "box": [{b}, {d}, {t}, {s}], "pivot": [{hx}, {d}], "phase": 0.3}},
   // {{"name": "petals", "kind": "particles", "style": "petals", "box": [{a}, {g}, {c}, {e}], "count": 20}},
   // {{"name": "friend", "kind": "character", "polygon": [[{q}, {d}], [{c}, {d}], [{c}, {e}], [{q}, {e}]], "clip": "idle", "rig": {{"parts": [{{"name": "head", "pivot": [{q}, {e}], "polygon": [[{q}, {d}], [{c}, {d}], [{c}, {e}]]}}]}}, "moves": [{{"part": "head", "swing": 5}}]}},
   // {{"name": "visitor", "kind": "walker", "picture": "walker.png", "path": [[{a}, {f}, {s}], [{b}, {f}, {s}]], "front": [[[{a}, {f}], [{a}, {e}], [{b}, {f}]]]}},
@@ -1094,15 +1366,17 @@ STARTER = """\
 def starter(size, picture="scene.png"):
     """The text of a new spec: nothing moving yet, one commented example of every kind."""
     w, h = size
+    s, t = max(2, min(w, h) // 4), max(2, min(w, h) // 8)
     return STARTER.format(picture=picture, w=w, h=h, a=w // 8, b=w // 3, c=w * 7 // 8, d=h // 3, e=h * 2 // 3,
-                          f=h * 7 // 8, g=h // 10, s=max(2, min(w, h) // 4), t=max(2, min(w, h) // 8),
-                          q=w * 5 // 8)
+                          f=h * 7 // 8, g=h // 10, s=s, t=t, hx=w // 3 + t // 2, q=w * 5 // 8)
 
 
 def check(rgba, spec, seconds=4.0, fps=12):
     """Measure one loop for faults. Returns a report; "motion" is how far each pixel ever changed, and
-    "drifting" where that is only petals, leaves, snow or fireflies passing."""
+    "drifting" where that is only petals, leaves, snow or fireflies passing. The regions are judged
+    without the "camera", which moves the whole picture."""
     movers, count = _stage(rgba, spec, seconds, fps)
+    camera = _camera_for(rgba, spec, count / fps)
     base = rgba.astype(np.int16)
     motion = np.zeros(rgba.shape[:2], np.int16)
     steps = []
@@ -1121,7 +1395,7 @@ def check(rgba, spec, seconds=4.0, fps=12):
     falling = np.zeros(motion.shape, bool)
     others = np.zeros(motion.shape, bool)
     problems, regions = [], {}
-    if not movers:
+    if not movers and not camera:
         problems.append("there are no regions: nothing moves")
     for m in movers:
         m.cut(allowed)[...] |= m.reach
@@ -1161,6 +1435,12 @@ def check(rgba, spec, seconds=4.0, fps=12):
         problems.append(f"the first frame differs from the painting (up to {report['rest_max_difference']})")
     if seam > 3 * max(float(np.percentile(steps, 90)), 0.01):
         problems.append("the loop jumps between its last and first frame")
+    if camera:
+        report["camera"] = {"slides_px": round(camera.most, 1), "cycles": camera.cycles}
+        if camera.most < 0.5 or not camera.cycles:
+            problems.append('camera: moves nothing; give its areas a "depth" unlike "still", or more "amount"')
+        if camera.amount > 2:
+            problems.append(f"camera: amount {camera.amount:g} will look rubbery; stay near 1")
     report["motion"], report["drifting"] = motion, falling & ~others
     return report
 
@@ -1206,7 +1486,7 @@ def _open(args):
     if not path.is_file():
         raise FileNotFoundError(f"no spec at {path}")
     spec = load(path)
-    if not spec["regions"]:
+    if not spec["regions"] and not spec.get("camera"):
         raise ValueError(f"{path} has no regions yet: take the // off an example, or add your own")
     return rgba, spec
 
@@ -1268,7 +1548,8 @@ def run_animate(args):
             writer(target, animation, background)
         written.append(f"{target} ({target.stat().st_size / 1e6:.1f} MB)")
     made = ", ".join(written)
-    print(f"{len(spec['regions'])} regions, {len(drawn)} frames at {args.fps} fps, {w}x{h} -> {made}")
+    moving = f"{len(spec['regions'])} regions" + (" and a camera" if spec.get("camera") else "")
+    print(f"{moving}, {len(drawn)} frames at {args.fps} fps, {w}x{h} -> {made}")
     print("LOOK at it: calm movement, no doubled edges, nothing smeared. Lower \"amount\" where it is rubbery.")
     return 0
 

@@ -1,13 +1,13 @@
 # A living file: what moves in a still picture
 
-One small JSON file beside the picture names the regions and what each one does. The picture itself is never changed. Nothing outside a region moves, every loop closes, and the first frame is the painting itself (petals, leaves, snow and fireflies are already in the air on it, and a `walker` already stands at the start of its path).
+One small JSON file beside the picture names the regions and what each one does. The picture itself is never changed. Nothing outside a region moves, every loop closes, and the first frame is the painting itself (petals, leaves, snow and fireflies are already in the air on it, and a `walker` already stands at the start of its path). Only an optional [camera](#camera-a-slight-sway-of-the-whole-picture) moves everything.
 
 ## Commands
 
 | `chibi.py living ...` | Does |
 |---|---|
 | `init pond.png` | writes `pond.living.json` with a commented example of every kind; `--force` replaces one |
-| `overlay pond.png` | `pond_living.png` in the current folder: the picture under a numbered grid, with the regions. `--crop x0,y0,x1,y1` zooms, `-o` names the file |
+| `overlay pond.png` | `pond_living.png` in the current folder: the picture under a numbered grid, with the regions (camera areas dashed). `--crop x0,y0,x1,y1` zooms, `-o` names the file |
 | `check pond.png` | `check/motion.png` (pink moves, yellow only drifts past), `check/regions.png`, `check/living_check.json`. `--strict` exits 1 on problems |
 | `animate pond.png` | `anim/living.webp`. `--format webp,gif,mp4,apng,sheet,frames` picks others; MP4 needs ffmpeg |
 
@@ -40,7 +40,8 @@ All of them take `--spec file.json`; without it they use the file named like the
 | `speed` | 1 (-20 to 20) | 2 is twice as fast, negative runs the other way, 0 stops |
 | `anchor` | by kind | the held side: `bottom`, `top`, `left`, `right`, `none` (foliage, flame, smoke, cloth) |
 | `flow` | none | `down`, `up`, `left`, `right` (water, cloud, smoke) |
-| `pivot` | spin needs it | `[x, y]`, the hub |
+| `pivot` | spin and swing need it | `[x, y]`: the hub, or the point it hangs from |
+| `phase` | 0 (0 to 1) | how far into its cycle it already is, so that [neighbours do not move in step](#out-of-step-phase) |
 | `count` | | spin: how many blades look alike. particles: how many |
 | `style` | "petals" | particles only |
 | `color` | from the painting, or the style | glow and particles: "#rrggbb" or a list |
@@ -60,6 +61,7 @@ Any other key is an error. `character` and `walker` have keys of their own, [bel
 | `cloud` | drifts there and back; with `flow` it goes on and on | clouds, mist | | loose |
 | `cloth` | waves from the held edge, folds catch light | banners, awnings, flags | top; `left` for a flag on a pole | loose |
 | `float` | lifted out, bobs | balloons, islets, hovering things | | tight |
+| `swing` | lifted out, [rocks a few degrees](#swing-things-that-hang) about `pivot` | lanterns, baskets, signs, cable cars | the `pivot` | tight, its cord too |
 | `spin` | turns around `pivot`, clockwise | mill sails, wheels | | tight |
 | `particles` | petals, leaves, fireflies, snow drift; sparkles blink | the air | | the box they stay in |
 | `character` | someone in the painting breathes, blinks, waves | painted people and animals | | [traced closely](#character) |
@@ -73,17 +75,71 @@ Any other key is an error. `character` and `walker` have keys of their own, [bel
 
 A region runs a whole number of cycles in one loop, so that the loop closes. At `speed` 1 one cycle takes about:
 
-| water | pouring | foliage | flame | glow | smoke | cloud | cloth | float | one turn of spin | fireflies | sparkles |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 s | 1 s | 4 s | 1 s | 4 s | 2 s | 8 s | 2 s | 4 s | 4 s | 4 s | 2 s |
+| water | pouring | foliage | flame | glow | smoke | cloud | cloth | float | swing | one turn of spin | fireflies | sparkles | camera |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 s | 1 s | 4 s | 1 s | 4 s | 2 s | 8 s | 2 s | 4 s | 3 s | 4 s | 4 s | 2 s | 8 s |
 
-It is never less than one cycle. In the default 4 s loop a cloud therefore goes twice as fast as it would, and a mill without `count` makes at least one full turn. The loop has to be as long as the slowest cycle you want: `--seconds 8` (in a scene, `"seconds": 8`) for a cloud at its own pace, or for a mill at `"speed": 0.5`. A spin with `"count": 4` may turn only a quarter in one loop, because the sails look the same then.
+It is never less than one cycle. In the default 4 s loop a cloud (and a camera) therefore goes twice as fast as it would, and a mill without `count` makes at least one full turn. The loop has to be as long as the slowest cycle you want: `--seconds 8` (in a scene, `"seconds": 8`) for a cloud at its own pace, or for a mill at `"speed": 0.5`. A spin with `"count": 4` may turn only a quarter in one loop, because the sails look the same then.
+
+## Out of step: `phase`
+
+Regions of one kind start their cycles together, so two lanterns swing as one. `"phase"` says how far into its cycle a region already is: give neighbours 0, 0.35, 0.7. The first frame is still the painting, because the motion is measured from there.
+
+- A `float` or `swing` with a phase other than 0 or 0.5 moves about a point a little off the painted one.
+- A `glow` with a phase also sinks below the painted light; at 0.5 it only dims and comes back. A warm lamp dims towards amber.
+- It does nothing to `particles`, `spin`, or a region with a `flow`.
+
+## Swing: things that hang
+
+```json
+{"name": "lantern", "kind": "swing", "pivot": [224, 97], "phase": 0.3,
+ "polygon": [[220, 97], [229, 97], [229, 130], [246, 140], [246, 176], [226, 190], [204, 176], [204, 140], [220, 130]]}
+```
+
+A lantern, a basket, a sign or a cable car is lifted out and rocked about `pivot`: the hook, the bracket or the pulley it hangs from. At `amount` 1 it goes about 4 degrees each way, once in 3 s. The paint near the pivot stays put, so the thing stays joined to its support.
+
+- Trace all of what hangs, cords included, from the pivot down, with a pixel or two to spare: at a very tight trace a pale rim or pale flowers can be taken for the background.
+- Leave the support (bracket, beam, cable) out of the trace.
+- Where something almost touches it, such as a post, use a smaller `amount`.
+
+## Camera: a slight sway of the whole picture
+
+The finished frame is seen as if the viewer had moved a little: near things slide against far ones, in one small slow loop. It needs no regions, though they can move under it. Give it `--seconds 8`.
+
+```json
+{
+ "size": [1080, 1440],
+ "camera": {
+  "depth": 0.4,
+  "areas": [
+   {"box": [820, 500, 200, 260], "depth": 0.6},
+   {"polygon": [[300, 280], [760, 280], [820, 1100], [260, 1100]], "depth": 1},
+   {"polygon": [[0, 1440], [0, 1240], [420, 1060], [640, 1150], [300, 1440]], "depth": 1.4}
+  ]
+ },
+ "regions": []
+}
+```
+
+| Key of `camera` | Default | Meaning |
+|---|---|---|
+| `depth` | 1 (0 to 3) | how near everything outside the areas is: 0 far, 3 very near |
+| `still` | 1 (0 to 3) | the depth that does not move; nearer paint slides one way, farther paint the other |
+| `areas` | none | a `polygon` or `box` with its `depth`; a later one covers an earlier one, so list far to near |
+| `amount` | 1 (0 to 3) | how far. At 1, paint one whole step of depth from `still` slides 8 px each way in a 1000 px picture (16 px in a 2000 px one), and a third as much up and down |
+| `speed` | 1 (-20 to 20) | as for a region |
+| `note`, `comment` | | ignored |
+
+- Areas may be rough. The depth is spread a little round each near area and softened, so nothing tears and no holes open. What is just around a near thing moves partly with it.
+- Steps of up to about 1 between neighbours look right. Larger ones bend the paint between them, so keep a railing or a rope wholly inside one area.
+- The first frame is the painting, the picture's edges are held, and nothing is blurred.
+- A camera redraws the whole picture for every frame, so it renders far slower than regions do.
 
 A `character` breathes once in about 4 s and blinks every 3 or 4 s, and a `walker` goes there and back once in each loop.
 
 ## Float and spin: what is behind
 
-The object is lifted out and its place filled with a soft blend of the colours around it. At rest the object covers the fill. When it moves, the fill shows:
+This goes for `swing` too, which moves only a few pixels and so shows very little of the fill. The object is lifted out and its place filled with a soft blend of the colours around it. At rest the object covers the fill. When it moves, the fill shows:
 
 - over plain sky it cannot be seen;
 - over a painted tower, wall or tree it is a soft smudge.
@@ -168,11 +224,13 @@ A second painting, walking `path` from the first point to the last and back.
 | will look rubbery | bring `amount` back near 1 |
 | lifts N% of the picture | a thing that big should not be lifted: trace tighter, or use another kind |
 | turned 1/N of a circle it does not look the same | remove `count`, or put `pivot` on the true hub |
+| camera: moves nothing | give an area a `depth` unlike `still`, or raise `amount` |
+| the pivot is far away from the polygon | `pivot` is in the wrong place: it belongs at the top of what hangs, or the hub |
 | has no regions yet | the file still has only the commented examples: take the `//` off one |
 | pixels outside the regions change, the first frame differs, the loop jumps | a fault in the kit: report it with the file |
 
-`check` counts pixels. Watch the animation before you hand it over.
+`check` judges the regions without the camera. It counts pixels: watch the animation before you hand it over.
 
 ## In a walkable scene
 
-A layer takes the same file in its `"living"` key: see [living layers](scene.md#living-layers). The file's `size` is the layer's size. A `walker`'s files are found from the living file's folder; in a spec written inside the scene file, give them full paths. Draw regions small: the page stores every changing box, frame by frame. A full-width cloud strip costs far more than five lamps. A `walker` changes the whole box round its path, so give it a short path there.
+A layer takes the same file in its `"living"` key: see [living layers](scene.md#living-layers). The file's `size` is the layer's size. A `"camera"` is refused there, because the page has a parallax of its own. A `walker`'s files are found from the living file's folder; in a spec written inside the scene file, give them full paths. Draw regions small: the page stores every changing box, frame by frame. A full-width cloud strip costs far more than five lamps. A `walker` changes the whole box round its path, so give it a short path there.
