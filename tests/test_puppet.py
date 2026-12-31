@@ -1,0 +1,727 @@
+"""The core puppet kit, tried on a small painted chibi that these tests draw themselves.
+
+A chibi with a held stick, two eyes, a glowing crystal and a soft floor shadow on
+flat white. The checks are the promises the kit makes: the cutout rebuilds the
+picture, the rest frame is the cutout, the clips move it without tearing it or
+leaving the canvas, every format opens, every core command runs. The last three
+classes hold one test for each fault once found in the core.
+"""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+except ImportError as error:                    # the other tests of this repository need no libraries
+    raise unittest.SkipTest(f"{error.name} is not installed")
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "kit"))
+
+from puppet import cli, effects, export, files, matte, motion, rig as rigs     # noqa: E402
+from puppet.puppet import Animation, Puppet                        # noqa: E402
+
+WIDTH, HEIGHT = 360, 420
+EYES = ((140, 205), (200, 205))
+
+
+# ------------------------------------------------------------------ the painting and its rig
+
+def paint():
+    """(RGB picture: the chibi and its floor shadow on white, alpha of the painted chibi)."""
+    s = 4                                                     # drawn large and shrunk, for soft edges
+    big = Image.new("RGBA", (WIDTH * s, HEIGHT * s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(big)
+    ink, skin, sleeve = (70, 40, 35, 255), (250, 212, 182, 255), (84, 122, 200, 255)
+
+    def oval(cx, cy, rx, ry, fill, edge=ink):
+        draw.ellipse([(cx - rx) * s, (cy - ry) * s, (cx + rx) * s, (cy + ry) * s], fill, edge, 3 * s)
+
+    def shape(points, fill, width=3):
+        points = [(x * s, y * s) for x, y in points]
+        draw.polygon(points, fill)
+        draw.line(points + points[:2], ink, width * s, joint="curve")
+
+    for x in (146, 194):
+        oval(x, 356, 19, 11, (110, 70, 45, 255))                                   # feet
+    shape([(132, 252), (208, 252), (226, 350), (114, 350)], (62, 96, 176, 255))    # robe
+    shape([(132, 258), (108, 312), (124, 320), (146, 272)], sleeve)
+    oval(115, 318, 10, 10, skin)
+    shape([(206, 260), (264, 284), (256, 300), (196, 278)], sleeve)
+    oval(170, 188, 76, 72, skin)                                                   # head
+    for x, y in EYES:
+        oval(x, y, 10, 14, (45, 30, 40, 255), None)
+        oval(x + 3, y - 6, 3, 4, (255, 255, 255, 255), None)
+    draw.arc([158 * s, 222 * s, 182 * s, 240 * s], 20, 160, ink, 3 * s)
+    shape([(100, 140), (178, 36), (240, 140)], (196, 56, 60, 255))                 # hat
+    oval(170, 142, 94, 18, (170, 40, 50, 255))
+    shape([(280, 176), (288, 178), (266, 346), (258, 344)], (140, 92, 50, 255), 2)     # stick
+    oval(268, 292, 11, 11, skin)                                                   # the hand on it
+    oval(286, 164, 15, 17, (255, 164, 30, 255), (150, 70, 10, 255))                # crystal
+    oval(283, 160, 6, 7, (255, 236, 140, 255), None)
+
+    small = big.resize((WIDTH, HEIGHT), Image.BOX)
+    art = np.asarray(small, np.float32)
+    floor = Image.new("L", (WIDTH, HEIGHT), 0)
+    ImageDraw.Draw(floor).ellipse((92, 354, 250, 378), fill=255)
+    back = 255.0 * (1 - 0.2 * ndimage.gaussian_filter(np.asarray(floor, np.float32) / 255.0, 5)[..., None])
+    alpha = art[..., 3:] / 255.0
+    picture = np.clip(art[..., :3] * alpha + back * (1 - alpha) + 0.5, 0, 255).astype(np.uint8)
+    return picture, np.asarray(small)[..., 3]
+
+
+def box(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def chibi_rig():
+    parts = [
+        {"name": "body", "pivot": [170, 345]},
+        {"name": "head", "pivot": [170, 254], "polygon": box(90, 140, 250, 262)},
+        {"name": "hat", "pivot": [170, 135],
+         "polygon": [[72, 160], [72, 125], [150, 45], [180, 28], [250, 125], [268, 160]]},
+        {"name": "arm_left", "side": "left", "pivot": [138, 265],
+         "polygon": [[128, 255], [150, 268], [128, 332], [100, 330], [102, 306]]},
+        {"name": "arm_right", "side": "right", "pivot": [204, 268],
+         "polygon": [[202, 256], [278, 282], [272, 304], [196, 282]]},
+        {"name": "stick", "role": "item", "side": "right", "pivot": [268, 292],
+         "polygon": [[266, 144], [306, 144], [306, 184], [292, 188], [282, 280], [282, 306], [270, 350],
+                     [254, 348], [256, 306], [254, 280], [266, 278], [276, 184], [266, 180]]},
+        {"name": "foot_left", "side": "left", "pivot": [146, 350], "polygon": box(124, 350, 170, 370)},
+        {"name": "foot_right", "side": "right", "pivot": [194, 350], "polygon": box(170, 350, 216, 370)}]
+    return {"size": [WIDTH, HEIGHT], "anchor": [170, 367], "height": 331, "parts": parts,
+            "eyes": [{"center": list(c), "radius": [10, 14]} for c in EYES],
+            "glows": [{"center": [286, 164], "radius": 15, "color": "#ffa41e"}]}
+
+
+def setUpModule():
+    global PICTURE, TRUTH, CUT, PUPPET
+    PICTURE, TRUTH = paint()
+    CUT = matte.separate(PICTURE)
+    PUPPET = Puppet(CUT["figure"], chibi_rig(), CUT["shadow"])
+
+
+# ------------------------------------------------------------------ measuring
+
+def bare_frames(clip, pup=None):
+    """Every frame of a clip on the padded canvas: no glow, stars or floor shadow."""
+    pup = pup or PUPPET
+    pad = pup.pad_for([clip])
+    return [matte.straight(pup.render(motion.pose(clip, t, pup.rig), t, pad,
+                                      glow=False, particles=False, shadow=False))
+            for t in motion.times(clip)]
+
+
+def pieces(frame, shave=0):
+    """How many separate pieces the figure is in, after shaving `shave` pixels off every outline."""
+    solid = frame[..., 3] > 128
+    if shave:
+        solid = ndimage.binary_erosion(solid, iterations=shave)
+    labels, _ = ndimage.label(solid, structure=np.ones((3, 3)))
+    return int((np.bincount(labels.ravel())[1:] > 30).sum())
+
+
+def rest_difference(pup, figure):
+    """The largest difference between the rest frame and the cutout, over visible pixels."""
+    rest = pup.rest().astype(int)
+    seen = (figure[..., 3] > 0) | (rest[..., 3] > 0)
+    return int(np.abs(rest - figure.astype(int))[seen].max())
+
+
+def pixels(path):
+    with Image.open(path) as image:
+        return np.array(image.convert("RGBA"))
+
+
+def opened(path):
+    """Every frame of an animated file as RGBA arrays, and the total duration in ms."""
+    frames, total = [], 0
+    with Image.open(path) as image:
+        for i in range(getattr(image, "n_frames", 1)):
+            image.seek(i)
+            frames.append(np.array(image.convert("RGBA")))
+            total += image.info.get("duration", 0)
+    return frames, total
+
+
+# ------------------------------------------------------------------ the cutout
+
+class Cutout(unittest.TestCase):
+    def test_it_rebuilds_the_picture(self):
+        rebuilt = matte.compose(CUT["figure"], CUT["shadow"], CUT["backdrop"])
+        difference = np.abs(rebuilt.astype(int) - PICTURE)
+        self.assertLessEqual(int(difference.max()), 6)
+        self.assertLess(float(difference.mean()), 0.5)
+
+    def test_figure_and_floor_shadow_come_apart(self):
+        alpha, painted = CUT["figure"][..., 3] > 128, TRUTH > 128
+        self.assertGreater((alpha & painted).sum() / (alpha | painted).sum(), 0.98)
+        self.assertEqual(int(CUT["figure"][372:, :, 3].max()), 0, "floor shadow stuck to the figure")
+        self.assertGreater(int(CUT["shadow"][370:, :, 3].max()), 20, "no floor shadow layer")
+
+    def test_white_paint_inside_paint_stays(self):
+        for x, y in EYES:
+            self.assertGreaterEqual(int(CUT["figure"][y - 6, x + 3, 3]), 250, "eye highlight see-through")
+
+
+# ------------------------------------------------------------------ rest, idle, blink
+
+class Still(unittest.TestCase):
+    def test_rest_frame_is_the_cutout(self):
+        self.assertLessEqual(rest_difference(PUPPET, CUT["figure"]), 2)
+
+    def test_rest_clip_on_the_backdrop_is_the_painting(self):
+        animation = PUPPET.animate("rest")
+        x, y = (int(round(float(v))) for v in animation.origin)
+        h, w = animation.frames[0].shape[:2]
+        x0, y0, x1, y1 = max(0, x), max(0, y), min(WIDTH, x + w), min(HEIGHT, y + h)
+        frame = animation.frames[0][y0 - y:y1 - y, x0 - x:x1 - x]
+        shown = matte.composite(frame, CUT["backdrop"][y0:y1, x0:x1])
+        self.assertLessEqual(int(np.abs(shown.astype(int) - PICTURE[y0:y1, x0:x1]).max()), 6)
+
+    def test_rest_frame_with_a_part_set_behind(self):
+        rig = chibi_rig()
+        next(p for p in rig["parts"] if p["name"] == "foot_left").update(cut=True, z=-1)
+        self.assertLessEqual(rest_difference(Puppet(CUT["figure"], rig, CUT["shadow"]), CUT["figure"]), 2)
+
+    def test_idle_moves(self):
+        frames = PUPPET.animate("idle", shadow=False, glow=False).frames
+        self.assertEqual(len(frames), motion.CLIPS["idle"].frames)
+        moved = max(float(np.abs(f.astype(int) - frames[0]).mean()) for f in frames)
+        self.assertGreater(moved, 0.3)
+        self.assertGreater(len({f.tobytes() for f in frames}), 12, "idle is nearly a still")
+
+    def test_blink_changes_only_the_eyes(self):
+        def draw(openness):
+            pose = motion.pose("rest", 0.0, PUPPET.rig)
+            pose.eyes = openness
+            return matte.straight(PUPPET.render(pose, 0.0, (0, 0, 0, 0), shadow=False)).astype(int)
+        changed = np.abs(draw(0.0) - draw(1.0)).max(axis=2) > 8
+        yy, xx = np.nonzero(changed)
+        near = np.full(len(xx), np.inf)
+        for eye in PUPPET.rig["eyes"]:
+            (cx, cy), (rx, ry) = eye["center"], eye["radius"]
+            off = np.hypot((xx + 0.5 - cx) / rx, (yy + 0.5 - cy) / ry)
+            self.assertGreater(int((off <= 1).sum()), 100, "an eye did not shut")
+            near = np.minimum(near, off)
+        self.assertLessEqual(float(near.max()), 1.5, "the blink painted outside the eyes")
+
+
+# ------------------------------------------------------------------ walk, hop, cast
+
+class Moving(unittest.TestCase):
+    def test_clips_stay_whole_and_on_the_canvas(self):
+        painted = int((PUPPET.rest()[..., 3] > 128).sum())
+        for clip in ("walk", "hop", "cast"):
+            with self.subTest(clip=clip):
+                frames = bare_frames(clip)
+                self.assertGreater(max(float(np.abs(f.astype(int) - frames[0]).mean()) for f in frames), 0.3)
+                for i, frame in enumerate(frames):
+                    alpha = frame[..., 3]
+                    edge = max(alpha[0].max(), alpha[-1].max(), alpha[:, 0].max(), alpha[:, -1].max())
+                    self.assertEqual(int(edge), 0, f"frame {i} is cut off at the canvas edge")
+                    self.assertEqual(pieces(frame), 1, f"frame {i}: something came loose")
+                    self.assertAlmostEqual((alpha > 128).sum() / painted, 1.0, delta=0.1,
+                                           msg=f"frame {i}: paint lost or doubled")
+                self.assertEqual(cli.check_clip(PUPPET, clip), [])
+
+    def test_one_shot_clips_start_and_end_at_rest(self):
+        for clip in ("hop", "cast"):
+            with self.subTest(clip=clip):
+                frames = bare_frames(clip)
+                np.testing.assert_array_equal(frames[0], frames[-1])
+
+    def test_the_hand_does_not_part_from_the_arm(self):
+        whole = pieces(PUPPET.rest(), shave=4)
+        for clip in ("walk", "hop", "cast", "cheer"):
+            with self.subTest(clip=clip):
+                self.assertEqual(max(pieces(f, shave=4) for f in bare_frames(clip)), whole)
+
+
+# ------------------------------------------------------------------ export formats
+
+class Formats(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp())
+        cls.walk = PUPPET.animate("walk")            # 12 frames, no two alike
+        cls.count = motion.CLIPS["walk"].frames
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def check(self, path, transparent):
+        frames, total = opened(path)
+        self.assertEqual(len(frames), self.count)
+        self.assertAlmostEqual(total, self.count * 1000 / self.walk.fps, delta=10 * self.count)
+        self.assertEqual(frames[0].shape[1::-1], self.walk.size)
+        self.assertEqual(int(frames[0][0, 0, 3]), 0 if transparent else 255)
+        return frames
+
+    def test_webp_and_apng_keep_every_pixel(self):
+        for name in ("webp", "apng"):
+            with self.subTest(format=name):
+                writer, suffix = export.WRITERS[name]
+                writer(self.folder / f"clear{suffix}", self.walk)
+                for got, want in zip(self.check(self.folder / f"clear{suffix}", True), self.walk.frames):
+                    np.testing.assert_array_equal(got[..., 3], want[..., 3])
+                    np.testing.assert_array_equal(got[want[..., 3] > 0], want[want[..., 3] > 0])
+                writer(self.folder / f"backed{suffix}", self.walk, CUT["backdrop"])
+                flat = export.flatten(self.walk, CUT["backdrop"])
+                for got, want in zip(self.check(self.folder / f"backed{suffix}", False), flat):
+                    np.testing.assert_array_equal(got[..., :3], np.asarray(want))
+
+    def test_gif_with_and_without_a_background(self):
+        export.save_gif(self.folder / "clear.gif", self.walk)
+        export.save_gif(self.folder / "backed.gif", self.walk, CUT["backdrop"])
+        for got, want in zip(self.check(self.folder / "clear.gif", True), self.walk.frames):
+            np.testing.assert_array_equal(got[..., 3] > 127, want[..., 3] >= 128)
+        flat = export.flatten(self.walk, CUT["backdrop"])
+        for got, want in zip(self.check(self.folder / "backed.gif", False), flat):
+            self.assertLess(float(np.abs(got[..., :3].astype(int) - np.asarray(want)).mean()), 4.0)
+
+    def test_sheet_with_its_json(self):
+        export.save_sheet(self.folder / "walk.png", self.walk)
+        meta = json.loads((self.folder / "walk.json").read_text(encoding="utf-8"))
+        sheet = pixels(self.folder / meta["image"])
+        w, h = meta["frame_width"], meta["frame_height"]
+        self.assertEqual(len(meta["frames"]), self.count)
+        self.assertEqual((meta["clip"], meta["loop"]), ("walk", True))
+        for (x, y), want in zip(meta["frames"], self.walk.frames):
+            np.testing.assert_array_equal(sheet[y:y + h, x:x + w], want)
+
+    def test_frames_folder(self):
+        export.save_frames(self.folder / "frames", self.walk)
+        files = sorted((self.folder / "frames").glob("walk_*.png"))
+        self.assertEqual(len(files), self.count)
+        for path, want in zip(files, self.walk.frames):
+            np.testing.assert_array_equal(pixels(path), want)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is not installed")
+    def test_mp4(self):
+        export.save_mp4(self.folder / "walk.mp4", self.walk, CUT["backdrop"])
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+             "stream=nb_read_frames", "-of", "csv=p=0", str(self.folder / "walk.mp4")],
+            capture_output=True, text=True, check=True)
+        self.assertEqual(int(probe.stdout.strip().strip(",")), self.count)
+
+
+# ------------------------------------------------------------------ the commands
+
+class Commands(unittest.TestCase):
+    NAME = "my chibí.png"                                # a space and a non-ASCII letter
+
+    @classmethod
+    def setUpClass(cls):
+        cls.before = os.getcwd()
+        cls.folder = Path(tempfile.mkdtemp(prefix="puppet tests "))
+        os.chdir(cls.folder)                             # the commands write their defaults here
+        Image.fromarray(PICTURE).save(cls.NAME)
+        Path("hand.json").write_text(json.dumps(chibi_rig()), encoding="utf-8")
+
+    @classmethod
+    def tearDownClass(cls):
+        os.chdir(cls.before)
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def run_command(self, *words):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            code = cli.main(list(words))
+        self.assertEqual(code, 0, f"{' '.join(words)}\n{said.getvalue()}")
+        return said.getvalue()
+
+    def test_clips(self):
+        self.assertIn("walk", self.run_command("clips"))
+
+    def test_the_script_runs(self):
+        done = subprocess.run([sys.executable, str(ROOT / "scripts" / "chibi.py"), "clips"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("idle", done.stdout)
+
+    def test_cutout_and_its_folder_as_input(self):
+        self.run_command("cutout", self.NAME, "-o", "cut out")
+        figure = pixels("cut out/figure.png")
+        np.testing.assert_array_equal(figure, CUT["figure"])
+        for name in ("shadow.png", "backdrop.png", "preview.png", "report.json"):
+            self.assertTrue(Path("cut out", name).is_file(), name)
+        self.run_command("animate", "cut out", "--rig", "hand.json", "--clips", "hop", "-o", "from folder")
+        self.assertEqual(len(opened("from folder/hop.webp")[0]), motion.CLIPS["hop"].frames)
+
+    def test_rig_overlay_animate_check_with_the_guessed_rig(self):
+        self.run_command("rig", self.NAME)
+        self.assertEqual(rigs.load("my chibí.rig.json")["size"], [WIDTH, HEIGHT])
+        self.assertTrue(Path("my chibí_overlay.png").is_file())
+        Path("my chibí_overlay.png").unlink()
+        self.run_command("overlay", self.NAME)
+        h, w = pixels("my chibí_overlay.png").shape[:2]          # drawn enlarged, to be read
+        self.assertAlmostEqual(w / h, WIDTH / HEIGHT, places=2)
+        self.run_command("animate", self.NAME)                   # idle, webp and sheet
+        self.assertEqual(len(opened("anim/idle.webp")[0]), motion.CLIPS["idle"].frames)
+        self.assertTrue(Path("anim/idle.json").is_file())
+        self.run_command("check", self.NAME)
+        self.assertIn("clips", json.loads(Path("check/check.json").read_text(encoding="utf-8")))
+
+    def test_animate_every_format(self):
+        formats = ["webp", "gif", "apng", "sheet", "frames"] + (["mp4"] if shutil.which("ffmpeg") else [])
+        self.run_command("animate", self.NAME, "--rig", "hand.json", "--clips", "walk",
+                         "--format", ",".join(formats), "-o", "all formats")
+        out = Path("all formats")
+        for suffix in ("webp", "gif", "apng"):
+            self.assertEqual(len(opened(out / f"walk.{suffix}")[0]), motion.CLIPS["walk"].frames, suffix)
+        self.assertEqual(len(list((out / "frames").glob("*.png"))), motion.CLIPS["walk"].frames)
+        for name in ["walk.png", "walk.json"] + (["walk.mp4"] if "mp4" in formats else []):
+            self.assertGreater((out / name).stat().st_size, 0, name)
+
+    def test_check_finds_nothing_wrong_with_the_hand_rig(self):
+        self.run_command("check", self.NAME, "--rig", "hand.json", "--clips", "walk,hop,cast",
+                         "-o", "hand check", "--strict")
+        report = json.loads(Path("hand check/check.json").read_text(encoding="utf-8"))
+        self.assertEqual((report["problems"], report["rest_max_difference"]), ([], 0))
+
+    def test_open_and_keep_correct_the_cut(self):
+        picture = PICTURE.copy()
+        picture[296:309, 163:176] = (60, 40, 30)          # a buckle with a tiny see-through hole
+        picture[300:305, 167:172] = (255, 255, 255)
+        picture[326:342, 226:240] = (251, 251, 253)       # a pale tag sticking out of the robe
+        Image.fromarray(picture).save("buckle.png")
+        self.run_command("cutout", "buckle.png", "-o", "plain")
+        self.run_command("cutout", "buckle.png", "-o", "fixed", "--open", "169,302", "--keep", "233,334")
+        plain, fixed = (pixels(f"{d}/figure.png")[..., 3].astype(int) for d in ("plain", "fixed"))
+        hole, tag = (slice(300, 305), slice(167, 172)), (slice(328, 340), slice(228, 238))
+        self.assertEqual((plain[hole].min(), fixed[hole].max()), (255, 0), "--open")
+        self.assertEqual((plain[tag].max(), fixed[tag].min()), (0, 255), "--keep")
+        changed_y, changed_x = np.nonzero(np.abs(plain - fixed) > 8)
+        self.assertTrue(163 <= changed_x.min() and changed_x.max() < 242, "changed far from the points")
+        self.assertTrue(296 <= changed_y.min() and changed_y.max() < 344, "changed far from the points")
+
+
+# ------------------------------------------------------------------ faults once found: the cutout
+
+def face():
+    """A head with dark-ringed eye whites and teeth, a white collar, on pure white."""
+    s = 4
+    big = Image.new("RGB", (200 * s, 200 * s), (255, 255, 255))
+    draw = ImageDraw.Draw(big)
+
+    def oval(cx, cy, rx, ry, fill):
+        draw.ellipse([(cx - rx) * s, (cy - ry) * s, (cx + rx) * s, (cy + ry) * s], fill, (60, 30, 30), 3 * s)
+
+    oval(100, 80, 54, 50, (240, 196, 165))
+    for x in (82, 118):
+        oval(x, 74, 11, 12, (255, 255, 255))
+        oval(x + 2, 76, 5, 7, (40, 25, 30))
+    draw.chord([80 * s, 90 * s, 120 * s, 118 * s], 0, 180, (255, 255, 255), (60, 30, 30), 3 * s)
+    draw.polygon([(70 * s, 128 * s), (130 * s, 128 * s), (145 * s, 188 * s), (55 * s, 188 * s)], (40, 60, 120))
+    return np.asarray(big.resize((200, 200), Image.BOX))
+
+
+def on_backdrop(colour, floor=0.3):
+    """The chibi over a flat colour, with a soft floor shadow of that colour under its feet."""
+    alpha = TRUTH.astype(np.float32)[..., None] / 255.0
+    art = np.clip((PICTURE.astype(np.float32) - 255.0 * (1 - alpha)) / np.maximum(alpha, 1e-4), 0, 255)
+    oval = Image.new("L", (WIDTH, HEIGHT), 0)
+    ImageDraw.Draw(oval).ellipse((92, 354, 250, 384), fill=255)
+    soft = ndimage.gaussian_filter(np.asarray(oval, np.float32) / 255.0, 5)[..., None]
+    back = np.array(colour, np.float32) * (1 - floor * soft)
+    return np.clip(art * alpha + back * (1 - alpha) + 0.5, 0, 255).astype(np.uint8)
+
+
+class MendedCut(unittest.TestCase):
+    def test_eye_whites_and_teeth_stay_but_a_marked_gap_opens(self):
+        for method in ("studio", "drawn"):
+            with self.subTest(method=method):
+                alpha = matte.separate(face(), method=method)["figure"][..., 3]
+                for point in ((75, 70), (111, 70), (100, 110)):              # eye, eye, teeth
+                    self.assertEqual(int(alpha[point[1], point[0]]), 255, point)
+                alpha = matte.separate(face(), method=method, open_at=[(111, 70)])["figure"][..., 3]
+                self.assertEqual(int(alpha[70, 111]), 0)
+
+    def test_a_dark_walled_gap_by_the_outline_still_opens(self):
+        picture = np.full((200, 200, 3), 255, np.uint8)
+        picture[20:180, 40:160] = (60, 40, 30)                          # a dark board
+        picture[40:60, 46:56] = 255                                     # a gap just inside its edge
+        picture[50:70, 90:110] = 255                                    # an eye white, deep inside
+        for method in ("studio", "drawn"):
+            with self.subTest(method=method):
+                alpha = matte.separate(picture, method=method)["figure"][..., 3]
+                self.assertEqual((int(alpha[50, 51]), int(alpha[60, 100])), (0, 255))
+
+    def test_floor_shadows_on_key_colours_and_drawn_art_come_off(self):
+        for name, colour in (("magenta", (255, 0, 255)), ("green", (0, 255, 0))):
+            with self.subTest(colour=name):
+                parts = matte.separate(on_backdrop(colour))
+                below = (TRUTH == 0) & (np.arange(HEIGHT)[:, None] > 350)
+                self.assertLess(int((parts["figure"][..., 3][below] > 20).sum()), 300)
+                self.assertGreater(int((parts["shadow"][..., 3] > 8).sum()), 1500)
+        parts = matte.separate(on_backdrop((255, 255, 255)), method="drawn")
+        self.assertGreater(int((parts["shadow"][..., 3] > 8).sum()), 1500)
+
+    def test_a_figure_filling_the_border_is_not_the_backdrop(self):
+        crop = PICTURE[36:371, 100:200]
+        parts = matte.separate(crop)
+        lost = (TRUTH[36:371, 100:200] > 250) & (parts["figure"][..., 3] < 128)
+        self.assertLess(int(lost.sum()), 200)
+
+    def test_16_bit_and_rotated_files_are_read_as_seen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            grey = np.asarray(Image.fromarray(PICTURE).convert("L"), np.uint16) * 257
+            Image.fromarray(grey).save(Path(folder, "grey.png"))
+            figure = matte.separate(Path(folder, "grey.png"))["figure"]
+            self.assertAlmostEqual(int((figure[..., 3] > 128).sum()) / int((TRUTH > 128).sum()), 1.0, delta=0.05)
+            turned = Image.fromarray(PICTURE)
+            exif = turned.getexif()
+            exif[0x0112] = 6                                                  # stored on its side
+            turned.save(Path(folder, "turned.jpg"), exif=exif, quality=95)
+            self.assertEqual(matte.separate(Path(folder, "turned.jpg"))["figure"].shape[:2], (WIDTH, HEIGHT))
+
+    def test_a_backdrop_colour_given_for_a_transparent_picture(self):
+        figure = matte.separate(CUT["figure"], bg="#ffffff")["figure"]
+        self.assertAlmostEqual(int((figure[..., 3] > 250).sum()) / int((TRUTH > 250).sum()), 1.0, delta=0.02)
+        self.assertEqual(matte.parse_colour("#f0f").tolist(), [255, 0, 255])
+        with self.assertRaisesRegex(ValueError, "#rrggbb"):
+            matte.parse_colour("white")
+
+    def test_ink_lines_stay_solid_on_a_dark_backdrop(self):
+        figure = matte.separate(on_backdrop((30, 32, 40), floor=0.0))["figure"]
+        inner = ndimage.binary_erosion(TRUTH > 250)
+        self.assertLess(int((figure[..., 3][inner] < 200).sum()), 250)
+
+    def test_pale_unlined_paint_on_pure_white_is_kept(self):
+        s = 4
+        big = Image.new("RGB", (320 * s, 400 * s), (255, 255, 255))
+        draw = ImageDraw.Draw(big)
+        draw.ellipse([70 * s, 70 * s, 250 * s, 230 * s], (232, 232, 236))     # white hair, no outline
+        draw.ellipse([98 * s, 110 * s, 222 * s, 230 * s], (238, 190, 160))
+        draw.polygon([(120 * s, 225 * s), (200 * s, 225 * s), (225 * s, 320 * s), (95 * s, 320 * s)], (60, 90, 160))
+        art = np.asarray(big.resize((320, 400), Image.BOX), np.float32)
+        yy, xx = np.mgrid[:400, :320]
+        glow = 0.9 * np.exp(-((xx - 252) ** 2 + (yy - 205) ** 2) / 200.0)[..., None]
+        picture = np.clip(art * (1 - glow) + np.array([255, 200, 60]) * glow + 0.5, 0, 255).astype(np.uint8)
+        figure = matte.separate(picture)["figure"]
+        self.assertGreater(int(figure[85, 160, 3]), 250, "the hair was dropped")
+
+    def test_cream_paint_over_a_soft_shadow_is_not_taken_for_flat_art(self):
+        s = 4
+        big = Image.new("RGB", (320 * s, 400 * s), (255, 255, 255))
+        draw = ImageDraw.Draw(big)
+        for cx, cy, rx, ry, edge in ((160, 140, 60, 56, (90, 60, 50)), (160, 250, 70, 66, (90, 60, 50)),
+                                     (130, 318, 24, 12, None), (190, 318, 24, 12, None)):
+            draw.ellipse([(cx - rx) * s, (cy - ry) * s, (cx + rx) * s, (cy + ry) * s], (250, 240, 216), edge, 3 * s)
+        art = np.asarray(big.resize((320, 400), Image.BOX), np.float32)
+        oval = Image.new("L", (320, 400), 0)
+        ImageDraw.Draw(oval).ellipse((86, 312, 234, 340), fill=255)
+        shade = 0.18 * ndimage.gaussian_filter(np.asarray(oval, np.float32) / 255.0, 4)[..., None]
+        art = np.where((np.abs(art - 255).max(axis=2) < 1)[..., None], art * (1 - shade), art)
+        parts = matte.separate(np.clip(art + 0.5, 0, 255).astype(np.uint8))
+        self.assertEqual(int((parts["figure"][335:, :, 3] > 20).sum()), 0, "floor shadow in the figure")
+
+    def test_bright_backdrop_left_in_a_pocket_comes_off(self):
+        picture = np.full((200, 200, 3), 248, np.uint8)
+        picture[40:160, 40:160] = (215, 214, 212)                       # pale paint
+        picture[40:54, 96:104] = 255                                    # backdrop a shade brighter, walled in
+        alpha = matte.separate(picture, method="studio")["figure"][..., 3]
+        self.assertEqual(int((alpha[42:50, 98:102] > 128).sum()), 0, "bright pocket left in")
+        self.assertEqual(int(alpha[100, 100]), 255)
+
+    def test_a_noisy_notch_of_backdrop_opens(self):
+        picture = np.full((200, 200, 3), 250, np.uint8)
+        picture[40:160, 40:160] = (60, 40, 30)
+        picture[40:52, 96:104] = 242                                    # compression left it 8 off the backdrop
+        alpha = matte.separate(picture, method="studio")["figure"][..., 3]
+        self.assertEqual(int((alpha[42:49, 98:102] > 128).sum()), 0, "notch stayed filled")
+        self.assertEqual(int(alpha[100, 100]), 255)
+
+    def test_coloured_light_on_the_floor_shade_still_comes_off(self):
+        picture = np.full((300, 300, 3), 251, np.uint8)
+        picture[30:270, 100:160] = (50, 60, 90)                         # a tall dark figure
+        picture[265:270, 160:200] = (196, 207, 219)                     # shade by its sole, tinted blue
+        figure = matte.separate(picture, method="studio")["figure"]
+        self.assertEqual(int((figure[266:269, 170:196, 3] > 128).sum()), 0, "tinted shade left in the figure")
+
+
+# ------------------------------------------------------------------ faults once found: the puppet
+
+class MendedPuppet(unittest.TestCase):
+    def test_specks_in_one_haze_are_not_drawn_twice(self):
+        image = Image.new("RGBA", (120, 120), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((20, 30, 80, 110), fill=(60, 90, 160, 255))
+        draw.ellipse((86, 26, 112, 52), fill=(255, 230, 150, 20))
+        for x in (92, 99):
+            draw.rectangle((x, 36, x + 3, 39), fill=(255, 200, 40, 255))
+        figure = np.array(image)
+        rig = {"size": [120, 120], "parts": [{"name": "body", "pivot": [50, 110]}], "height": 90}
+        self.assertLessEqual(rest_difference(Puppet(figure, rig), figure), 2)
+
+    def test_the_floor_oval_fades_out_without_a_step(self):
+        alpha = effects.shadow((200, 600), (300, 100), 400, 0.0)[..., 3]
+        self.assertLess(float(np.abs(np.diff(alpha[100])).max()), 0.03)
+
+    def test_a_small_size_is_averaged_down_not_sampled(self):
+        full, small = PUPPET.animate("rest"), PUPPET.animate("rest", scale=0.25)
+        self.assertEqual(small.size, tuple(int(round(v * 0.25)) for v in full.size))
+        want = matte.resize(full.frames[0], small.size).astype(int)
+        self.assertLessEqual(int(np.abs(small.frames[0].astype(int) - want).max()), 2)
+        self.assertAlmostEqual(small.anchor[0], full.anchor[0] * 0.25, delta=1)
+
+    def test_only_a_few_samplers_are_kept(self):
+        pup = Puppet(CUT["figure"], chibi_rig())
+        for i in range(20):
+            pup._source("base", pup.base, 0.0, (i / 20, "blink", 1.0))
+        self.assertLessEqual(len(pup._cache), max(8, len(pup.cut) + 3))
+
+    def test_wings_beat_in_mirror_image_from_the_front(self):
+        rig = chibi_rig()
+        for side, x in (("left", 120), ("right", 220)):
+            rig["parts"].append({"name": f"wing_{side}", "side": side, "pivot": [x, 270],
+                                 "polygon": box(x - 30, 250, x + 30, 290)})
+        front = motion.pose("idle", 0.125, rigs.validate(rig)).parts
+        self.assertAlmostEqual(front["wing_left"].angle, -front["wing_right"].angle)
+        self.assertNotEqual(front["wing_left"].angle, 0.0)
+        side = motion.pose("idle", 0.125, rigs.validate({**rig, "view": "side", "facing": "right"})).parts
+        self.assertAlmostEqual(side["wing_left"].angle, side["wing_right"].angle)
+
+    def test_feet_close_together_take_short_steps_seen_from_the_side(self):
+        rig = rigs.validate({**chibi_rig(), "view": "side", "facing": "right"})
+        for p in rig["parts"]:
+            if p["role"] == "foot":
+                p["pivot"] = [164 if p["side"] == "left" else 176, 350]
+        steps = [motion.pose("walk", t, rig).parts["foot_left"].dx for t in motion.times("walk")]
+        self.assertLessEqual(max(map(abs, steps)) * rig["height"], 0.2 * 12 + 1e-6)
+
+    def test_an_arm_across_the_body_swings_less_unless_the_rig_says_otherwise(self):
+        figure = np.zeros((220, 240, 4), np.uint8)
+        figure[40:200, 40:160] = (60, 90, 160, 255)
+        figure[100:116, 160:210] = (250, 212, 182, 255)                 # an arm that stands clear
+        arm = {"name": "arm_left", "side": "left", "pivot": [60, 100], "polygon": box(55, 95, 120, 130)}
+        rig = {"size": [240, 220], "anchor": [100, 199], "height": 160, "parts": [
+            {"name": "body", "pivot": [100, 199]},
+            {"name": "arm_right", "side": "right", "pivot": [160, 108], "polygon": box(158, 98, 212, 118)}, arm]}
+        swing = Puppet(figure, rig).swing
+        self.assertGreater(swing["arm_right"], 0.9)
+        self.assertLess(swing["arm_left"], 0.5)                         # it lies on the body
+        arm["swing"] = 0.8
+        pup = Puppet(figure, rig)
+        self.assertEqual(pup.swing["arm_left"], 0.8)
+        pose = motion.pose("rest", 0.0, pup.rig)
+        pose.parts["arm_left"].angle = 40.0
+        turn = pup.transforms(pose)["arm_left"]
+        self.assertAlmostEqual(float(np.degrees(np.arctan2(turn[1, 0], turn[0, 0]))), 32.0, places=3)
+        for bad in (-1, "a lot"):
+            arm["swing"] = bad
+            with self.assertRaises(rigs.RigError):
+                rigs.validate(rig)
+
+    def test_stars_of_a_spell_start_at_the_tip_of_what_is_held(self):
+        pup = Puppet(CUT["figure"], {**chibi_rig(), "glows": []}, CUT["shadow"])
+        name, point = pup.spark
+        self.assertEqual(name, "stick")
+        self.assertLess(point[1] + pup.offset[1], 200)                  # its top, not the hand at y 292
+        pad = pup.pad_for(["cast"])
+        pose = motion.pose("cast", 0.6, pup.rig)
+        with_stars, without = (pup.render(pose, 0.6, pad, glow=False, shadow=False, particles=on)
+                               for on in (True, False))
+        xs = np.nonzero(np.abs(with_stars - without).max(axis=2) > 0.2)[1]
+        tip = pup.transforms(pose)["stick"] @ [point[0], point[1], 1.0]         # where the raised stick put it
+        self.assertLess(abs(float(xs.mean()) - pad[0] - tip[0]), 0.06 * 331)    # not out in front of the face
+
+    def test_a_curl_the_polygon_missed_turns_with_its_head(self):
+        image = Image.new("RGBA", (200, 220), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((60, 100, 140, 200), fill=(60, 90, 160, 255))
+        draw.ellipse((65, 35, 135, 105), fill=(240, 196, 165, 255))
+        draw.line((128, 54, 142, 46), fill=(120, 60, 30, 255), width=3)
+        draw.ellipse((138, 40, 152, 54), fill=(120, 60, 30, 255))       # beyond the head's polygon
+        rig = {"size": [200, 220], "anchor": [100, 199], "height": 165, "parts": [
+            {"name": "body", "pivot": [100, 199]},
+            {"name": "head", "pivot": [100, 102], "polygon": box(60, 30, 134, 108)}]}
+        pup = Puppet(np.array(image), rig)
+        self.assertEqual(pup._owner(np.array([145, 47]) - pup.offset), "head")
+
+    def test_the_outline_of_a_part_moves_with_it(self):
+        figure = np.zeros((220, 240, 4), np.uint8)
+        figure[40:200, 40:140] = (60, 90, 160, 255)
+        figure[100:116, 140:210] = (250, 212, 182, 255)                 # an arm out into empty space
+        rig = {"size": [240, 220], "anchor": [90, 199], "height": 160, "parts": [
+            {"name": "body", "pivot": [90, 199]},
+            {"name": "arm_right", "side": "right", "pivot": [140, 108], "polygon": box(136, 100, 210, 116)}]}
+        pup = Puppet(figure, rig)
+        arm = pup.mesh_names.index("arm_right")
+        for point in ((180, 100), (180, 115), (209, 108)):              # where its polygon runs along it
+            corner = np.argmin(((pup.verts - (np.array(point) - pup.offset)) ** 2).sum(axis=1))
+            self.assertGreater(float(pup.weights[corner, arm]), 0.9, point)
+
+
+# ------------------------------------------------------------------ faults once found: files and messages
+
+class MendedCommands(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp(prefix="puppet faults "))
+        Image.fromarray(PICTURE).save(cls.folder / "chibi.png")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def refused(self, *words):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            code = cli.main(list(words))
+        self.assertEqual(code, 2, said.getvalue())
+        self.assertIn("error:", said.getvalue())
+
+    def test_bad_numbers_and_files_end_with_a_message(self):
+        picture, text = str(self.folder / "chibi.png"), self.folder / "text.png"
+        text.write_text("not a picture")
+        out = str(self.folder / "out")
+        self.refused("animate", picture, "--scale", "0", "-o", out)
+        self.refused("animate", picture, "--fps", "-5", "-o", out)
+        self.refused("cutout", str(text), "-o", out)
+        self.refused("cutout", picture, "-o", str(text))
+
+    def test_rig_mistakes_name_the_file_and_a_byte_order_mark_is_fine(self):
+        path = self.folder / "bad.rig.json"
+        for wrong in ({"size": [10, 10], "parts": [5]}, {"size": ["10", "10"]}, {"size": [10, 10], "eyes": [[1, 2]]},
+                      {"size": [10, 10], "parts": [{"name": "body", "pivot": [1, 1], "z": "1"}]},
+                      {"size": [10, 10], "glows": [{"center": [1, 1], "radius": 2, "color": "orange"}]}):
+            path.write_text(json.dumps(wrong))
+            with self.subTest(rig=wrong), self.assertRaisesRegex(rigs.RigError, "bad.rig.json"):
+                rigs.load(path)
+        path.write_bytes(b"\xef\xbb\xbf" + json.dumps(chibi_rig()).encode())
+        self.assertEqual(rigs.load(path)["size"], [WIDTH, HEIGHT])
+
+    def test_a_cut_folder_refuses_the_cutting_options(self):
+        Image.fromarray(CUT["figure"]).save(self.folder / "figure.png")
+        with self.assertRaisesRegex(ValueError, "cutout"):
+            files.load_picture(self.folder, bg="#ff00ff")
+
+    def test_a_shorter_clip_leaves_no_old_frames(self):
+        frames = [CUT["figure"]] * 12
+        export.save_frames(self.folder / "frames", Animation("walk", frames, 10, True, (0, 0), (0, 0)))
+        export.save_frames(self.folder / "frames", Animation("walk", frames[:6], 10, True, (0, 0), (0, 0)))
+        self.assertEqual(len(list((self.folder / "frames").glob("walk_*.png"))), 6)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+    def test_a_video_that_cannot_be_written_says_so(self):
+        blank = [np.zeros((720, 720, 4), np.uint8)] * 40
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            export.save_mp4(self.folder / "missing" / "a.mp4", Animation("idle", blank, 12, True, (0, 0), (0, 0)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,21 @@
+// The lanterns breathe and the tree crowns stir. Coordinates are pixels of town.png.
+{
+ "size": [3000, 540],
+ "regions": [
+  {"name": "lamp_gate", "kind": "glow", "box": [72, 213, 32, 34]},
+  {"name": "lamp_stall_left", "kind": "glow", "box": [841, 199, 32, 34], "speed": 2},
+  {"name": "lamp_stall_right", "kind": "glow", "box": [1216, 199, 32, 34]},
+  {"name": "lamp_mushroom", "kind": "glow", "box": [2012, 219, 32, 34], "speed": 2},
+  {"name": "lamp_end", "kind": "glow", "box": [2900, 214, 32, 34]},
+  {"name": "door_red", "kind": "glow", "box": [327, 309, 34, 34], "speed": 2},
+  {"name": "door_slate", "kind": "glow", "box": [1762, 309, 34, 34]},
+  {"name": "door_mushroom", "kind": "glow", "box": [2136, 308, 34, 34], "speed": 2},
+  {"name": "door_green", "kind": "glow", "box": [2844, 308, 34, 34]},
+  {"name": "blossom", "kind": "foliage", "amount": 0.8,
+   "polygon": [[497, 240], [496, 188], [518, 142], [558, 120], [602, 120], [642, 150], [656, 202], [648, 250],
+               [612, 270], [560, 264], [520, 262]]},
+  {"name": "orchard", "kind": "foliage", "amount": 0.8,
+   "polygon": [[1314, 224], [1318, 150], [1358, 116], [1402, 104], [1466, 114], [1500, 158], [1500, 222],
+               [1474, 264], [1422, 278], [1350, 266]]}
+ ]
+}

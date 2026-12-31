@@ -69,7 +69,8 @@ def save_webp(path, animation, background=None, lossless=True):
     frames = flatten(animation, background) if background is not None else \
         [Image.fromarray(f, "RGBA") for f in animation.frames]
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=_duration(animation), loop=0,
-                   lossless=lossless, quality=100 if lossless else 92, method=4)
+                   lossless=lossless, quality=50 if lossless else 92,      # lossless: effort, not looks
+                   method=2 if lossless else 4)
 
 
 def save_apng(path, animation, background=None):
@@ -90,12 +91,15 @@ def save_mp4(path, animation, background=None, repeat=1):
         [tool, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
          "-r", str(animation.fps), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(path)],
         stdin=subprocess.PIPE)
-    for _ in range(max(1, repeat)):
-        for frame in frames:
-            process.stdin.write(np.asarray(frame)[:h, :w].tobytes())
-    process.stdin.close()
+    try:
+        with process.stdin:                   # closed even when ffmpeg gave up
+            for _ in range(max(1, repeat)):
+                for frame in frames:
+                    process.stdin.write(np.asarray(frame)[:h, :w].tobytes())
+    except BrokenPipeError:
+        pass                                  # the exit code below says that it gave up
     if process.wait():
-        raise RuntimeError("ffmpeg could not write the video")
+        raise RuntimeError(f"ffmpeg could not write {path}: see its message above")
 
 
 def save_sheet(path, animation, columns=None):
@@ -122,6 +126,8 @@ def save_sheet(path, animation, columns=None):
 def save_frames(folder, animation):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob(f"{animation.clip}_[0-9][0-9][0-9].png"):   # a shorter clip than last time
+        old.unlink()
     for i, f in enumerate(animation.frames):
         Image.fromarray(f, "RGBA").save(folder / f"{animation.clip}_{i:03d}.png")
 

@@ -94,6 +94,12 @@ class Pose:
         for p in self.of(role, side):
             self.parts[p["name"]].add(**kw)
 
+    def flap(self, degrees):
+        """Beat the wings. Seen from the front or back, the right one mirrors the left."""
+        for p in self.of("wing"):
+            mirrored = p["side"] == "right" and not self.forward
+            self.parts[p["name"]].add(angle=-degrees if mirrored else degrees)
+
     def arms(self, degrees, side=None):
         """Raise (positive) or lower the arms, whichever side they are on."""
         for p in self.of("arm", side):
@@ -119,7 +125,10 @@ class Pose:
 def _feet(pose, t, lift, stride=0.0):
     """Alternate the feet. A part may give its own "phase" (four-legged pets)."""
     d = pose.forward
-    for i, p in enumerate(pose.of("foot")):
+    feet = pose.of("foot")
+    if d and len(feet) == 2 and not all(p.get("cut") for p in feet):    # one sheet: they must not cross
+        stride = min(stride, 0.2 * abs(feet[0]["pivot"][0] - feet[1]["pivot"][0]) / pose.rig["height"])
+    for i, p in enumerate(feet):
         phase = p.get("phase", 0.0 if p["side"] != "right" else 0.5)
         u = t + phase
         up = max(0.0, math.sin(TAU * u))
@@ -146,7 +155,7 @@ def idle(pose, t):
     pose.move("hat", angle=1.5 * wave(t, 0.22), dy=-0.004 * hump(t - 0.1) + 0.004 * hump(-0.1))
     pose.arms(2.6 * breath)
     _followers(pose, t, 4.0)
-    pose.move("wing", angle=7 * wave(2 * t))
+    pose.flap(7 * wave(2 * t))
     pose.eyes = blink(t, 0.72)
     pose.glow = 0.75 * hump(2 * t)
 
@@ -169,7 +178,7 @@ def walk(pose, t, speed=1.0, lift=0.045, bob=0.022, swing=7.0, lean=3.0):
         pose.arms(swing * s, "left")
         pose.arms(-swing * s, "right")
         _feet(pose, t, lift)
-    pose.move("wing", angle=14 * math.sin(2 * TAU * t))
+    pose.flap(14 * math.sin(2 * TAU * t))
     _followers(pose, t, 7.0 * speed)
     pose.glow = 0.3 * hump(2 * t)
 
@@ -191,7 +200,7 @@ def _jumping(pose, t, height, tuck):
     pose.move("hat", dy=-0.028 * bump(t, 0.5, 0.8) + 0.018 * land, sy=1 - 0.04 * land)
     pose.arms(16 * air - 5 * crouch)
     pose.move("foot", dy=-tuck * air)
-    pose.move("wing", angle=20 * math.sin(4 * TAU * t) * hold(t, 0.2, 0.3, 0.7, 0.8))
+    pose.flap(20 * math.sin(4 * TAU * t) * hold(t, 0.2, 0.3, 0.7, 0.8))
     _followers(pose, t, 8.0)
 
 
@@ -306,7 +315,7 @@ def float_(pose, t):
     pose.move("hat", angle=2.2 * wave(t, 0.22))
     pose.arms(7 * up)
     pose.move("foot", dy=0.012 * hump(t - 0.15) - 0.012 * hump(-0.15))
-    pose.move("wing", angle=18 * wave(3 * t))
+    pose.flap(18 * wave(3 * t))
     _followers(pose, t, 9.0)
     pose.eyes = blink(t, 0.55)
     pose.glow = 0.6 * hump(2 * t)

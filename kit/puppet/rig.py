@@ -7,6 +7,7 @@ look, correct the numbers and look again. Coordinates are picture pixels.
 
 import json
 import math
+import re
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -76,6 +77,10 @@ def validate(rig):
             raise RigError(f'part "{name}": pivot {pivot} is far outside the picture')
         p.setdefault("z", Z_BY_ROLE[role])
         p.setdefault("feather", FEATHER_BY_ROLE[role])
+        if not all(isinstance(p[key], (int, float)) for key in ("z", "feather")):
+            raise RigError(f'part "{name}": "z" and "feather" are numbers')
+        if "swing" in p and not (isinstance(p["swing"], (int, float)) and p["swing"] >= 0):
+            raise RigError(f'part "{name}": "swing" is a number from 0 up (1 = the full movement)')
         parts.append(p)
     if not any(p["role"] == "body" for p in parts):
         parts.insert(0, {"name": "body", "role": "body", "side": None, "pivot": list(out["anchor"]),
@@ -100,7 +105,8 @@ def validate(rig):
     for g in out["glows"]:
         if len(g.get("center", ())) != 2 or not g.get("radius"):
             raise RigError('each glow needs "center": [x, y] and "radius": r')
-        g.setdefault("color", "#ffd86a")
+        if not re.fullmatch(r"#?[0-9a-fA-F]{6}", str(g.setdefault("color", "#ffd86a"))):
+            raise RigError(f'glow colour {g["color"]!r}: write it as "#rrggbb", e.g. "#ffa41e"')
     return out
 
 
@@ -123,8 +129,16 @@ def default_parent(part, parts):
 
 
 def load(path):
-    with open(path, encoding="utf-8") as f:
-        return validate(json.load(f))
+    try:
+        with open(path, encoding="utf-8-sig") as f:          # Windows editors add a byte-order mark
+            return validate(json.load(f))
+    except RigError as error:
+        raise RigError(f"{path}: {error}") from None
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise RigError(f"{path} is not a UTF-8 JSON file: {error}") from None
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+        raise RigError(f"{path}: a value has the wrong form (a point is [x, y], a size or radius "
+                       "is a number, parts, eyes and glows are objects)") from None
 
 
 def save(rig, path):

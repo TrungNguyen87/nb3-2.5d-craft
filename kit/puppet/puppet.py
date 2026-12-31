@@ -6,7 +6,7 @@ At rest every layer sits exactly where it came from, so the first frame is the
 painting.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy import ndimage
@@ -44,6 +44,38 @@ def _stranded(inked, mask, margin):
     beside = ndimage.binary_dilation(mask, iterations=margin + 2)
     touching = [i for i in np.unique(labels[beside]) if i and i != main and sizes[i] < 0.3 * mask.sum()]
     return np.isin(labels, touching)
+
+
+def _with_strays(painted, polygons):
+    """Hand every loose end to the part it hangs from.
+
+    A curl, a horn or a fingertip that the polygon missed is painted, is claimed
+    by no part and reaches the rest of the figure only through one part. Left to
+    the body it would stay behind while that part swings.
+    """
+    if not polygons:
+        return polygons
+    own = [m > 0.5 for m in polygons]
+    loose = painted & ~np.logical_or.reduce(own)
+    labels, n = ndimage.label(loose, structure=np.ones((3, 3)))
+    if n < 2:
+        return polygons
+    sizes = np.bincount(labels.ravel(), minlength=n + 1)
+    sizes[0] = 0
+    body = int(sizes.argmax())
+    out = [m.copy() for m in polygons]
+    areas = [int((o & painted).sum()) for o in own]
+    for i, box in enumerate(ndimage.find_objects(labels), 1):
+        if i == body or box is None:
+            continue
+        near = tuple(slice(max(0, s.start - 3), s.stop + 3) for s in box)
+        piece = labels[near] == i
+        ring = ndimage.binary_dilation(piece, iterations=2) & painted[near]
+        touch = [int((ring & o[near]).sum()) for o in own]
+        best = int(np.argmax(touch))
+        if touch[best] and sizes[i] < 0.35 * areas[best]:
+            out[best][near][piece] = 1.0
+    return out
 
 
 def _shift(rig, dx, dy):
@@ -89,6 +121,8 @@ class Puppet:
         self.H = float(rig["height"])
         self.parts = {p["name"]: p for p in self.rig["parts"]}
 
+        self.swing = self._arm_swing()
+        self.spark = self._spark_spot()
         loose, self.sprites = effects.split_sparkles(self.figure, self.rig)
         self.base, layers = self._cut_layers(loose)
         self.cut = self._boxed(layers)
@@ -110,6 +144,52 @@ class Puppet:
 
     # -------------------------------------------------------------- building
 
+    def _arm_swing(self):
+        """How much of a clip's arm movement each arm takes.
+
+        An arm that stands clear of the figure can swing all the way. One lying
+        across the body is part of the same sheet of paint, and a big swing drags
+        the body out with it, so it gets less. "swing" in the rig overrides this.
+        """
+        painted = self.figure[..., 3] > 40
+        shape = painted.shape
+        out = {}
+        for part in self.rig["parts"]:
+            if part["role"] != "arm" or not part.get("polygon"):
+                continue
+            if "swing" in part or part.get("cut"):
+                out[part["name"]] = float(part.get("swing", 1.0))
+                continue
+            own = effects.polygon_mask(shape, part["polygon"]) > 0.5
+            for held in self.rig["parts"]:
+                if held["parent"] == part["name"] and held.get("polygon"):
+                    own |= effects.polygon_mask(shape, held["polygon"]) > 0.5
+            limb = own & painted
+            yy, xx = np.nonzero(limb)
+            free = 1.0
+            if yy.size:
+                px, py = part["pivot"]
+                ry, rx = np.nonzero(ndimage.binary_dilation(limb, iterations=3) & ~own)
+                away = np.hypot(rx - px, ry - py) > 0.4 * np.hypot(xx - px, yy - py).max()
+                if away.any():
+                    free = 1.0 - painted[ry[away], rx[away]].mean()
+            out[part["name"]] = float(np.clip(0.3 + 1.2 * free, 0.3, 1.0))
+        return out
+
+    def _spark_spot(self):
+        """Where a spell's stars start when nothing glows: the tip of what is held, else a hand."""
+        parts = [p for p in self.rig["parts"] if p.get("polygon")]
+        side = motion.Pose(self.rig).arm_sides(holding=True)[:1]
+        arms = [p for p in parts if p["role"] == "arm" and p["side"] in side]
+        names = {p["name"] for p in arms}
+        items = [p for p in parts if p["role"] == "item"]
+        for part in [p for p in items if p["parent"] in names] + items + arms:
+            px, py = part["pivot"]
+            far = [np.hypot(x - px, y - py) for x, y in part["polygon"]]
+            tips = [q for q, d in zip(part["polygon"], far) if d >= 0.7 * max(far)]
+            return part["name"], min(tips, key=lambda q: q[1])          # the far end that points up most
+        return None
+
     def _cut_layers(self, figure):
         """Lift held items (or any part marked "cut") off, and fill in what was behind."""
         base = figure.copy()
@@ -128,12 +208,16 @@ class Puppet:
             reach = max(3, int(0.035 * self.H))
             inside = ndimage.binary_closing(np.pad(stays, reach), iterations=reach)[reach:-reach, reach:-reach]
             behind = mask & inside & (base[..., 3] >= 250)
+            if part["z"] < 0:
+                behind[:] = False          # drawn under the body: a fill would hide it at rest
             colour = effects.inpaint(base[..., :3].astype(np.float32), mask, known=stays)
             base[mask] = 0
             base[behind] = np.concatenate([np.clip(colour[behind] + 0.5, 0, 255),
                                            np.full((int(behind.sum()), 1), 255)], axis=1).astype(np.uint8)
             layers.append((part["name"], layer))
-        return base, layers[::-1]
+        layers.reverse()                   # pasting order: behind ones nearest first, then front ones upwards
+        under = [x for x in layers if self.parts[x[0]]["z"] < 0]
+        return base, under[::-1] + [x for x in layers if self.parts[x[0]]["z"] >= 0]
 
     def _boxed(self, layers):
         """Each cut layer trimmed to its own box: (name, pixels, top-left corner)."""
@@ -155,9 +239,33 @@ class Puppet:
         left = np.ones((h, w), np.float32)
         names, columns = [], []
         coords = [self.verts[:, 1] - 0.5, self.verts[:, 0] - 0.5]
-        for part in parts:
-            mask = effects.polygon_mask((h, w), part["polygon"], supersample=3)
-            mask = ndimage.gaussian_filter(mask, max(0.6, part["feather"] * self.H))
+        grips = [(self.parts[n]["parent"], self.parts[n]["pivot"]) for n, _, _ in self.cut]
+        yy, xx = np.ogrid[:h, :w]
+        # The soft edge of a part is for where it joins other paint. Where it ends against empty
+        # space it must move as one piece, or its outline is left behind and drawn out into shards.
+        painted = self.base[..., 3] > 40
+        paint = painted.astype(np.float32)
+        nearest = None
+        if painted.any() and not painted.all():
+            nearest = tuple(ndimage.distance_transform_edt(~painted, return_distances=False, return_indices=True))
+        polygons = [effects.polygon_mask((h, w), p["polygon"], supersample=3) for p in parts]
+        polygons = _with_strays(painted, polygons)
+        claimed = sum((m > 0.5).astype(np.uint8) for m in polygons) if parts else 0
+        grow = max(1, int(round(0.012 * self.H)))
+        for part, polygon in zip(parts, polygons):
+            own = polygon > 0.5
+            free = painted & ((claimed - own) == 0)          # paint no other part has asked for
+            mask = np.maximum(polygon, ndimage.binary_dilation(own, iterations=grow, mask=free))
+            sigma = max(0.6, part["feather"] * self.H)
+            mask = (ndimage.gaussian_filter(mask * paint, sigma)
+                    / np.maximum(ndimage.gaussian_filter(paint, sigma), 1e-6)).astype(np.float32)
+            if nearest is not None:
+                mask = mask[nearest]                          # empty corners follow the nearest paint
+            mask = np.clip(mask, 0.0, 1.0)
+            for holder, (gx, gy) in grips:          # beside its grip an arm turns fully, as the item does
+                if holder == part["name"]:
+                    near = np.clip((0.2 * self.H - np.hypot(xx - gx, yy - gy)) / (0.12 * self.H), 0, 1)
+                    mask = np.maximum(mask, (np.clip(3.0 * mask, 0, 1) * near).astype(np.float32))
             share = mask * left
             left -= share
             names.append(part["name"])
@@ -193,7 +301,10 @@ class Puppet:
             if name not in chain:
                 part = self.parts[name]
                 above = np.eye(3) if part["parent"] == "root" else get(part["parent"])
-                chain[name] = above @ self._local(part["pivot"], pose.parts[name])
+                move = pose.parts[name]
+                if name in self.swing:
+                    move = replace(move, angle=move.angle * self.swing[name])
+                chain[name] = above @ self._local(part["pivot"], move)
             return chain[name]
 
         world = {name: root @ get(name) for name in self.parts}
@@ -207,15 +318,23 @@ class Puppet:
             fx = [{**f, "polygon": [[x - corner[0], y - corner[1]] for x, y in f["polygon"]]} for f in fx]
         moving = bool(fx) and t % 1.0 != 0.0 and key != "shadow"
         state = (key, eyes if key == "base" else None, round(t, 4) if moving else None)
-        if state not in self._cache:
+
+        def redraw():
+            picture = rgba
             if key == "base" and eyes is not None:
-                rgba = effects.blink(rgba, self.rig["eyes"], eyes[0], eyes[1], eyes[2])
-            if moving:
-                rgba = effects.living(rgba, fx, t, self.H)
-            if len(self._cache) > 48:
-                self._cache.clear()
-            self._cache[state] = warp.Source(matte.premultiplied(rgba))
-        return self._cache[state]
+                picture = effects.blink(picture, self.rig["eyes"], *eyes)
+            return effects.living(picture, fx, t, self.H) if moving else picture
+        return self._cached(state, redraw)
+
+    def _cached(self, state, redraw):
+        """The sampler for a state. Only a few are kept: each holds some 36 bytes a pixel."""
+        source = self._cache.pop(state, None)
+        if source is None:
+            while len(self._cache) >= max(8, len(self.cut) + 3):
+                self._cache.pop(next(iter(self._cache)))
+            source = warp.Source(matte.premultiplied(redraw()))
+        self._cache[state] = source                 # most recently used last
+        return source
 
     # -------------------------------------------------------------- drawing
 
@@ -289,6 +408,8 @@ class Puppet:
         colour = glows[0]["color"] if glows else "#ffd86a"
         if glows:
             spark = warp.apply(view @ world[self.glow_owner[0]], np.array([glows[0]["center"]], float))[0]
+        elif self.spark:
+            spark = warp.apply(view @ world[self.spark[0]], np.array([self.spark[1]], float))[0]
         else:
             spark = warp.apply(view @ world["root"], np.array([[self.rig["anchor"][0],
                                                                self.rig["anchor"][1] - 0.55 * self.H]]))[0]
@@ -310,20 +431,28 @@ class Puppet:
         if spec is None:
             raise ValueError(f"unknown clip {clip!r}; there are: {', '.join(motion.CLIPS)}")
         pad = self.pad_for([clip])
+        full = max(1.0, scale)          # sampling at points would alias: draw at full size, average down
+        pieces = []
+        for t in motion.times(clip, frames):          # keep only what each frame painted
+            frame = matte.straight(self.render(motion.pose(clip, t, self.rig), t, pad, full, **options))
+            ys, xs = np.nonzero(frame[..., 3])
+            box = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if ys.size else None
+            pieces.append((box, frame[box[1]:box[3], box[0]:box[2]].copy() if box else None))
+        boxes = np.array([box for box, _ in pieces if box])      # an edge-on spin frame may be empty
+        x0, y0 = np.maximum(boxes[:, :2].min(axis=0) - 2, 0)
+        x1, y1 = np.minimum(boxes[:, 2:].max(axis=0) + 2, frame.shape[1::-1])
         drawn = []
-        for t in motion.times(clip, frames):
-            pose = motion.pose(clip, t, self.rig)
-            drawn.append(matte.straight(self.render(pose, t, pad, scale, **options)))
-        stack = np.zeros(drawn[0].shape[:2], bool)
-        for frame in drawn:
-            stack |= frame[..., 3] > 0
-        ys, xs = np.nonzero(stack)
-        x0, y0 = max(0, xs.min() - 2), max(0, ys.min() - 2)
-        x1, y1 = min(stack.shape[1], xs.max() + 3), min(stack.shape[0], ys.max() + 3)
-        drawn = [f[y0:y1, x0:x1].copy() for f in drawn]
+        for box, piece in pieces:
+            drawn.append(np.zeros((y1 - y0, x1 - x0, 4), np.uint8))
+            if box:
+                drawn[-1][box[1] - y0:box[3] - y0, box[0] - x0:box[2] - x0] = piece
+        if scale < full:
+            size = (max(1, int(round((x1 - x0) * scale))), max(1, int(round((y1 - y0) * scale))))
+            drawn = [matte.resize(f, size) for f in drawn]
         ax, ay = self.rig["anchor"]
-        anchor = (round((ax + pad[0]) * scale - x0, 2), round((ay + pad[1]) * scale - y0, 2))
-        origin = (x0 / scale - pad[0] + self.offset[0], y0 / scale - pad[1] + self.offset[1])
+        anchor = (round(float((ax + pad[0]) * full - x0) * scale / full, 2),
+                  round(float((ay + pad[1]) * full - y0) * scale / full, 2))
+        origin = (float(x0 / full - pad[0] + self.offset[0]), float(y0 / full - pad[1] + self.offset[1]))
         return Animation(clip, drawn, spec.fps, spec.loop, anchor, origin, scale)
 
     def rest(self):

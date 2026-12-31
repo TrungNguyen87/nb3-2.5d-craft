@@ -20,6 +20,9 @@ def load_picture(path, bg=None, method="auto", shadows=True, open_at=(), keep_at
         if not path.is_file():
             raise FileNotFoundError(f"no picture at {path}")
         return matte.separate(path, bg=bg, shadows=shadows, method=method, open_at=open_at, keep_at=keep_at)
+    if bg or method != "auto" or len(open_at) or len(keep_at):
+        raise ValueError(f"{path} is a folder, already cut: give --bg, --method, --open and --keep "
+                         "with the picture file to the cutout command")
     if not (path / "figure.png").is_file():
         raise FileNotFoundError(f"{path} has no figure.png: make it with the cutout command")
     figure = np.array(Image.open(path / "figure.png").convert("RGBA"))

@@ -208,7 +208,7 @@ def split_sparkles(rgba, rig):
                 continue
         elif guarded[ys, xs].mean() > 0.5:
             continue
-        soft = ndimage.binary_dilation(blob, iterations=3) & (alpha > 0) & ((labels == 0) | blob)
+        soft = ndimage.binary_dilation(blob, iterations=3) & (out[..., 3] > 0) & ((labels == 0) | blob)
         yy, xx = np.nonzero(soft)
         x0, x1, y0, y1 = xx.min(), xx.max() + 1, yy.min(), yy.max() + 1
         patch = np.where(soft[y0:y1, x0:x1, None], rgba[y0:y1, x0:x1], 0).astype(np.uint8)
@@ -367,8 +367,8 @@ def shadow(shape, center, width, lift):
     rx = max(2.0, width / 2.0 * (1 - 0.35 * high))
     ry = max(1.5, rx * 0.17)
     cx, cy = center
-    x0, x1 = max(0, int(cx - rx - 3)), min(W, int(cx + rx + 4))
-    y0, y1 = max(0, int(cy - ry - 3)), min(H, int(cy + ry + 4))
+    x0, x1 = max(0, int(cx - 1.15 * rx - 1)), min(W, int(cx + 1.15 * rx) + 2)     # the fade ends at 1.15
+    y0, y1 = max(0, int(cy - 1.15 * ry - 1)), min(H, int(cy + 1.15 * ry) + 2)
     if x1 <= x0 or y1 <= y0:
         return out
     Y, X = np.mgrid[y0:y1, x0:x1] + 0.5

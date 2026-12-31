@@ -130,6 +130,8 @@ def run_overlay(args):
 
 
 def run_animate(args):
+    if args.scale <= 0 or any(v is not None and v <= 0 for v in (args.fps, args.frames)):
+        raise ValueError("--scale, --fps and --frames must be above zero")
     clips = clip_list(args.clips)
     formats = names(args.format)
     unknown = [f for f in formats if f not in export.WRITERS and f != "frames"]
@@ -230,7 +232,8 @@ def run_check(args):
     report = {"cutout": picture["report"], "clips": {}}
     problems = []
     figure, rest = picture["figure"].astype(int), pup.rest().astype(int)
-    seen = (figure[..., 3] > 0) | (rest[..., 3] > 0)
+    faint = matte.ALPHA_FLOOR * 255                          # this faint and less is cleared on purpose
+    seen = (figure[..., 3] > faint) | (rest[..., 3] > faint)
     difference = np.abs(figure - rest)[seen]
     report["rest_max_difference"] = int(difference.max()) if difference.size else 0
     if report["rest_max_difference"] > 2:
@@ -347,6 +350,6 @@ def main(argv=None):
         return 0
     try:
         return args.run(args) or 0
-    except (rigs.RigError, ValueError, FileNotFoundError, RuntimeError) as error:
+    except (ValueError, OSError, RuntimeError) as error:     # RigError is a ValueError
         print(f"error: {error}", file=sys.stderr)
         return 2

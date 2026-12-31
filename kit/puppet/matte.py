@@ -12,7 +12,7 @@ renders on off-white gradients, including white hair against a white backdrop.
 """
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from scipy import ndimage, sparse
 from scipy.sparse.linalg import cg, spsolve
 
@@ -22,8 +22,11 @@ LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 
 def load_rgba(path):
     """(rgb float32 0..255, alpha float32 0..1 or None if the file is opaque)."""
-    im = Image.open(path)
-    im.load()
+    im = ImageOps.exif_transpose(Image.open(path))          # a JPEG may be stored on its side
+    if im.mode.startswith(("I", "F")):                      # 16 bit grey: convert() would clip it to white
+        grey = np.asarray(im, np.float32)
+        grey = grey / 257.0 if grey.max() > 255 else grey
+        return np.repeat(np.clip(grey, 0, 255)[..., None], 3, axis=2), None
     if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
         a = np.asarray(im.convert("RGBA"), np.float32)
         if (a[..., 3] < 250).mean() > 0.01:
@@ -33,9 +36,15 @@ def load_rgba(path):
 
 
 def parse_colour(value):
-    if isinstance(value, str):
-        return np.array([int(value.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
-    return np.asarray(value, np.float32)
+    """"#rrggbb", "#rgb" or (r, g, b) as a float array."""
+    if not isinstance(value, str):
+        return np.asarray(value, np.float32)
+    digits = value.strip().lstrip("#")
+    if len(digits) == 3:
+        digits = "".join(c * 2 for c in digits)
+    if len(digits) != 6 or any(c not in "0123456789abcdefABCDEF" for c in digits):
+        raise ValueError(f"{value!r} is not a colour: write it as #rrggbb, e.g. #ffffff or #ff00ff")
+    return np.array([int(digits[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
 
 
 def to_hex(colour):
@@ -66,7 +75,11 @@ def fit_backdrop(rgb):
     v = ys / max(h - 1, 1) * 2 - 1
     A = np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], 1)
     samples = rgb[ys, xs].astype(np.float64)
-    keep = np.abs(samples - np.median(samples, 0)).max(1) < 40
+    bins = (samples // 16).astype(int) @ np.array([256, 16, 1])
+    common = np.median(samples[bins == np.bincount(bins).argmax()], 0)     # the figure may fill the border
+    keep = np.abs(samples - common).max(1) < 12
+    if keep.mean() < 0.25:                                                 # a strong gradient: start wider
+        keep = np.abs(samples - common).max(1) < 40
     if keep.sum() < 12:
         keep[:] = True
     for _ in range(4):
@@ -190,6 +203,18 @@ def _spots(shape, points, radius):
     return mask
 
 
+def _floor_shade(rgb, field, tau, floor_from, smooth=True):
+    """A floor shadow of any hue: the backdrop darkened, softly shaded, down where the feet stand."""
+    k = (rgb * field).sum(axis=2) / np.maximum((field * field).sum(axis=2), 1.0)
+    shade = (np.abs(rgb - k[..., None] * field).max(axis=2) <= 12.0) & (k > 0.55) & (k < 1.0 - 0.5 * tau / 255.0)
+    if smooth:
+        keyed = np.ptp(field.reshape(-1, 3).mean(axis=0)) > 80           # no paint looks like a shaded key
+        grad = _gradient(rgb @ LUMA)
+        shade &= (grad <= 3.0) | ((grad <= 7.0) & (keyed | (k >= 0.8)))
+    shade[:floor_from] = False
+    return shade
+
+
 def _segment(rgb, field, noise, keep=()):
     """(solid subject mask, shadow-like pixels, tolerance used), judged from the edges."""
     h, w = rgb.shape[:2]
@@ -209,6 +234,11 @@ def _segment(rgb, field, noise, keep=()):
     shadow_like = (diff.mean(axis=2) < -0.5 * tau) & (chroma <= 16) & (r <= 110) & \
         ((grad <= 3.0) | ((grad <= 7.0) & (gray >= 205)))
     shadow_like[:floor_from] = False
+    # magenta, green: their shadows are not grey. A shaded key colour is never paint, sharp edge or not.
+    keyshade = np.zeros((h, w), bool)
+    if np.ptp(field.reshape(-1, 3).mean(axis=0)) > 80:
+        shadow_like |= _floor_shade(rgb, field, tau, floor_from)
+        keyshade = _floor_shade(rgb, field, tau, floor_from, smooth=False)
 
     passable = bg_like | shadow_like
     wide = ndimage.binary_erosion(passable, iterations=2, border_value=1)      # thin leaks stay shut
@@ -217,7 +247,7 @@ def _segment(rgb, field, noise, keep=()):
     bg_seed = ndimage.binary_erosion(outside, iterations=1, border_value=1)
     fg_seed = (r > max(36.0, 4 * tau)) & ~shadow_like
     fg_seed |= (grad > 10.0) & (r > 3 * tau)
-    fg_seed &= ~outside
+    fg_seed &= ~(outside | keyshade)
     kept = _spots((h, w), keep, max(3, int(0.004 * max(h, w))))
     fg_seed |= kept
 
@@ -226,6 +256,11 @@ def _segment(rgb, field, noise, keep=()):
     pockets = ndimage.binary_opening(pockets)
     labels, sizes = _components(pockets)
     opened = np.zeros((h, w), bool)
+    marked = np.unique(labels[kept])                          # a marked point keeps its whole patch
+    white = np.isin(labels, marked[marked > 0])               # backdrop-coloured, but paint
+    tall = rows[-1] - rows[0] if rows.size else h
+    chin = rows[0] + 0.62 * tall if rows.size else 0
+    depth = ndimage.distance_transform_edt(~outside)          # how far inside the silhouette
     for i in np.flatnonzero(sizes >= max(24, area * 3e-5)):
         comp = labels == i + 1
         ys, xs = np.nonzero(comp)
@@ -238,9 +273,14 @@ def _segment(rgb, field, noise, keep=()):
         # walled in by paint on nearly every side: white hair beside a dark line is not
         if np.median(walls) > max(30.0, 3 * tau) and np.mean(walls > 2.5 * tau) >= 0.7 \
                 and np.mean(r[comp]) <= tau * 0.85:
-            opened |= ndimage.binary_erosion(comp)
-    bg_seed &= ~kept
-    opened &= ~kept
+            in_face = np.mean(ys) < chin and depth[comp].min() > 0.08 * tall
+            if in_face and np.median(gray[y0:y1, x0:x1][ring]) < 120:
+                white |= comp                  # deep in the head, in dark lines: eyes, teeth, not a gap
+            else:
+                opened |= ndimage.binary_erosion(comp)
+    fg_seed |= white
+    bg_seed &= ~(kept | white)
+    opened &= ~(kept | white)
     bg_seed |= opened
     # inside a pocket, carry "this is backdrop" across its soft shading up to the first
     # real edge (only there: outside, the same rule would eat white hair on white)
@@ -268,6 +308,7 @@ def _segment(rgb, field, noise, keep=()):
     # grow back the pale rim the walker shaved off: touching pixels that are clearly not backdrop
     floorish = (diff.mean(axis=2) < 0) & (chroma <= 16) & (r <= 110)          # soft floor shading under the feet
     floorish[:floor_from] = False
+    floorish |= keyshade                                    # right up to the soles: no ring of dark key
     rim = (r > max(12.0, 2.5 * tau)) & ~floorish & ~opened
     solid |= ndimage.binary_dilation(solid, iterations=max(2, int(0.003 * max(h, w))), mask=rim | solid)
     # pale paint on a pale backdrop (white hair, a white sleeve): take it when it is a
@@ -297,13 +338,15 @@ def _segment(rgb, field, noise, keep=()):
         peeled = ndimage.binary_dilation(~solid, mask=floor | ~solid, iterations=0) & solid
         # the contact shadow under a sole has a soft edge of its own: take thin pale bands too,
         # but keep anything pale that is thick enough to be a real shoe or hem
-        pale = solid & ~peeled & (chroma <= 18) & (gray >= 135) & (diff.mean(axis=2) <= 4)
+        # coloured light (a lamp, a glowing blade) tints the floor shadow: less colour than shade
+        tinted = (chroma <= 32) & (chroma <= 0.6 * -diff.mean(axis=2)) & (gray >= 175)
+        pale = solid & ~peeled & ((chroma <= 18) | tinted) & (gray >= 135) & (diff.mean(axis=2) <= 4)
         pale[:int(rows[0] + 0.86 * (rows[-1] - rows[0]))] = False
         # floor shading is smooth even at its edges; painted grey metal or stone is grainy
         grain = np.abs(gray - ndimage.median_filter(gray, 3))
         pale &= ndimage.uniform_filter(grain.astype(np.float64), 7) < 2.5
         # floor lies under a sole; a highlight on a boot has more boot beneath it
-        paint = (solid & ~peeled & ((gray < 120) | (chroma > 24))).astype(np.uint8)
+        paint = (solid & ~peeled & ((gray < 120) | ((chroma > 24) & ~tinted))).astype(np.uint8)
         look = max(5, int(round(0.07 * (rows[-1] - rows[0]))))
         beneath = ndimage.maximum_filter1d(paint, size=look, axis=0, origin=-(look // 2), mode="constant")
         pale &= beneath == 0
@@ -327,7 +370,7 @@ def _segment(rgb, field, noise, keep=()):
     return solid, shadow_like & ~solid, tau
 
 
-def _segment_drawn(rgb, colour):
+def _segment_drawn(rgb, colour, keep=()):
     """Drawn art on one exact colour: everything clearly not backdrop, gaps reopened.
 
     Strict about soft light: pale glows stay outside the subject and become real
@@ -343,8 +386,21 @@ def _segment_drawn(rgb, colour):
     gaps = solid & ~core & (d <= 8)              # enclosed but still pure backdrop
     labels, sizes = _components(gaps)
     if sizes.size:
-        opened = np.isin(labels, np.flatnonzero(sizes >= max(8, solid.size * 0.00012)) + 1)
-        solid &= ~(ndimage.binary_dilation(opened, st, iterations=1) & ~core)
+        rows = np.nonzero(solid.any(axis=1))[0]
+        tall = rows[-1] - rows[0]
+        chin = rows[0] + 0.62 * tall
+        depth = ndimage.distance_transform_edt(solid)
+        gray, marked = rgb @ LUMA, set(labels[_spots(solid.shape, keep, 3)].tolist())
+        opening = []
+        for i, (ys, xs) in enumerate(ndimage.find_objects(labels)):
+            box = (slice(max(0, ys.start - 3), ys.stop + 3), slice(max(0, xs.start - 3), xs.stop + 3))
+            comp = labels[box] == i + 1
+            walls = gray[box][ndimage.binary_dilation(comp, iterations=2) & ~comp]
+            face = (ys.start + ys.stop) / 2 < chin and depth[box][comp].min() > 0.08 * tall \
+                and walls.size and np.median(walls) < 120                       # eyes, teeth
+            if sizes[i] >= max(8, solid.size * 0.00012) and i + 1 not in marked and not face:
+                opening.append(i + 1)
+        solid &= ~(ndimage.binary_dilation(np.isin(labels, opening), st, iterations=1) & ~core)
     labels, sizes = _components(solid)
     if sizes.size:                               # specks and sparkle cores stay soft
         solid &= ~np.isin(labels, np.flatnonzero(sizes < max(6, solid.size * 0.00012)) + 1)
@@ -364,6 +420,56 @@ def _soft_glow_share(rgb, field):
 
 # ------------------------------------------------------------------ cutting
 
+def _trim_pale(solid, diff, tau, kept):
+    """Take backdrop the cut left on the outline off the figure.
+
+    Two kinds, both reached from outside without crossing any paint: the pale
+    halo a sharpened render leaves along its outline (the backdrop's colour or a
+    shade brighter), and narrow notches of plain backdrop between two pieces of
+    clearly coloured paint, too fine for the walker to follow.
+    """
+    away = np.abs(diff).max(axis=2)
+    size = max(solid.shape)
+    outside = ~solid
+    halo = (diff.mean(axis=2) >= -1.0) & (away <= max(10.0, 2.5 * tau)) & ~kept
+    reach = ndimage.binary_dilation(outside, mask=halo | outside, iterations=max(6, int(0.009 * size)))
+    solid = solid & ~reach
+
+    plain = (away <= max(10.0, 2.5 * tau)) & ~kept          # compressed pictures are noisy beside paint
+    outside = ~solid
+    reach = ndimage.binary_dilation(outside, mask=plain | outside, iterations=max(12, int(0.03 * size)))
+    labels, sizes = _components(reach & solid)
+    if not sizes.size:
+        return solid
+    index = np.arange(1, sizes.size + 1)
+    walls = ndimage.grey_dilation(labels, size=(5, 5))
+    walls[~solid | (labels > 0)] = 0
+    total = np.maximum(ndimage.sum_labels(walls > 0, walls, index), 1.0)
+    painted = ndimage.sum_labels(away > 2.5 * tau, walls, index) / total
+    strong = ndimage.sum_labels(away > max(30.0, 3.0 * tau), walls, index) / total
+    notch = (sizes >= 6) & (painted >= 0.7) & (strong > 0.5)
+    return solid & ~np.isin(labels, index[notch])
+
+
+def _drop_flecks(a, inner, away, limit):
+    """Remove dots of nearly backdrop colour left floating beside the outline.
+
+    On the plain backdrop they cannot be seen; on any other colour they are a
+    speckled rim. A dot that reaches the inside of the figure is left alone.
+    """
+    labels, sizes = _components(a > 0.5)
+    if not sizes.size:
+        return a
+    index = np.arange(1, sizes.size + 1)
+    loose = (ndimage.maximum(inner, labels, index) == 0) & (ndimage.maximum(away, labels, index) <= limit) \
+        & (sizes <= max(12, 3e-5 * a.size))
+    if not loose.any():
+        return a
+    flecks = np.isin(labels, index[loose])
+    body = ndimage.binary_dilation((a > 0.5) & ~flecks, iterations=1)
+    return np.where(flecks | (ndimage.binary_dilation(flecks, iterations=1) & ~body & (away <= limit)), 0.0, a)
+
+
 def _empty(shape):
     return np.zeros(shape + (4,), np.uint8)
 
@@ -373,6 +479,17 @@ def _unmix(rgb, backdrop, alpha):
     colour = np.clip((rgb - (1.0 - alpha[..., None]) * backdrop) / safe, 0.0, 255.0)
     colour[alpha <= 0] = 0
     return np.clip(np.dstack([colour, alpha * 255.0]) + 0.5, 0, 255).astype(np.uint8)
+
+
+def _drawn_loses_paint(rgb, field, noise, colour, keep):
+    """Would drawn mode drop pale paint that has no outline round it (white hair, a cream body)?
+    A glow is tinted or near white, so lost grey paint tells; so does losing much of any paint."""
+    studio = _segment(rgb, field, noise, keep)[0]
+    lost = studio & ~_segment_drawn(rgb, colour, keep) & (np.abs(rgb - field).max(axis=2) > 12)
+    grey = (np.ptp(rgb, axis=2) < 32) & ((field - rgb) @ LUMA > 12)
+    area = studio.sum()
+    return bool(ndimage.binary_opening(lost & grey, iterations=2).sum() > 0.004 * area
+                or ndimage.binary_opening(lost, iterations=2).sum() > 0.1 * area)
 
 
 def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=()):
@@ -398,7 +515,10 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
         rgb, alpha = load_rgba(source)
     h, w = rgb.shape[:2]
 
-    if alpha is not None and bg is None:
+    if alpha is not None and bg is not None:        # keyed after all: see-through shows the given colour
+        rgb = rgb * alpha[..., None] + parse_colour(bg) * (1.0 - alpha[..., None])
+        alpha = None
+    if alpha is not None:
         out = np.dstack([rgb, alpha * 255.0])
         out[alpha <= ALPHA_FLOOR] = 0
         figure = np.clip(out + 0.5, 0, 255).astype(np.uint8)
@@ -424,12 +544,17 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
     flat = noise < 0.6 and report["backdrop_range"] < 1.5     # one exact colour
     if method == "auto":
         method = "drawn" if flat and _soft_glow_share(rgb, field) > 0.0005 else "studio"
+        if method == "drawn" and _drawn_loses_paint(rgb, field, noise, mean_colour, keep_at):
+            method = "studio"
     if method not in ("drawn", "studio"):
         raise ValueError(f'method is "auto", "drawn" or "studio", not {method!r}')
     report["method"] = method
     if method == "drawn":
-        solid = _segment_drawn(rgb, mean_colour)
-        shadow_like, tau = np.zeros((h, w), bool), 4.0
+        solid = _segment_drawn(rgb, mean_colour, keep_at)
+        rows, tau = np.nonzero(solid.any(axis=1))[0], 4.0
+        feet = int(rows[0] + 0.75 * (rows[-1] - rows[0])) if rows.size else h
+        labels, sizes = _components(_floor_shade(rgb, field, tau, feet) & ~solid)
+        shadow_like = np.isin(labels, np.flatnonzero(sizes > max(50, 1e-4 * h * w)) + 1)    # not faint specks
     else:
         solid, shadow_like, tau = _segment(rgb, field, noise, keep_at)
     holes = np.zeros((h, w), bool)
@@ -441,6 +566,8 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
         if method == "drawn":
             solid |= _spots((h, w), keep_at, max(3, int(0.004 * max(h, w))))
         solid &= ~holes
+    if method == "studio":
+        solid = _trim_pale(solid, rgb - field, tau, _spots((h, w), keep_at, max(3, int(0.004 * max(h, w)))))
     st = ndimage.generate_binary_structure(2, 2)
     inner = ndimage.binary_erosion(solid, st, iterations=2)
     grown = ndimage.binary_dilation(solid, st, iterations=1)
@@ -453,7 +580,7 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
 
     # Outside the subject: painted art keeps every soft stroke; in a studio shot
     # only coloured light (glows, sparks) is paint, the rest is backdrop.
-    glowing = np.ones((h, w), bool) if method == "drawn" else (chroma > max(34.0, 3.5 * tau)) & ~shadow_like
+    glowing = ~shadow_like if method == "drawn" else (chroma > max(34.0, 3.5 * tau)) & ~shadow_like
     a = np.zeros((h, w), np.float32)
     a[inner] = 1.0
     a[~grown] = np.where(glowing, soft, 0.0)[~grown]
@@ -470,8 +597,13 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
     est = np.clip((u * v).sum(axis=2) / np.maximum((v * v).sum(axis=2), 1e-3), 0.0, 1.0)
     reliable = np.abs(v).max(axis=2) > 60
     edge = np.where(reliable, np.maximum(est, soft), np.where(solid, 1.0, soft))
+    if mean_colour @ LUMA < 128:        # dark backdrop: ink not touching it would turn see-through
+        away = np.abs(diff).max(axis=2) > max(6.0, 2 * tau)
+        edge = np.where(solid & ndimage.binary_erosion(away, st), 1.0, edge)
     a[band] = edge[band]
     a[holes] = 0.0
+    if method == "studio":
+        a = _drop_flecks(a, inner, np.abs(diff).max(axis=2), max(16.0, 3.0 * tau))
     a[a < 3.5 / 255.0] = 0.0                                # would round to an invisible 3/255
     figure = _unmix(rgb, field, a)
 
