@@ -313,13 +313,17 @@ def living(rgba, regions, t, height):
         wave_length = max(8.0, 0.12 * height)
         anchor = region.get("anchor", "bottom" if kind == "flame" else "none")
         pts = np.asarray(region["polygon"], float)
-        reach = int(math.ceil(amp * 2)) + 3
+        soft = max(3.0, 0.2 * float(min(np.ptp(pts[:, 0]), np.ptp(pts[:, 1]))))       # no hard trace edge
+        reach = int(math.ceil(amp * 2 + soft / 2)) + 3
         x0, y0 = max(0, int(pts[:, 0].min()) - reach), max(0, int(pts[:, 1].min()) - reach)
         x1, y1 = min(W, int(pts[:, 0].max()) + reach), min(H, int(pts[:, 1].max()) + reach)
         if x1 - x0 < 3 or y1 - y0 < 3:
             continue
         patch = out[y0:y1, x0:x1].astype(np.float32)
-        weight = polygon_mask((y1 - y0, x1 - x0), pts - (x0, y0))
+        inside = polygon_mask((y1 - y0, x1 - x0), pts - (x0, y0)) > 0.5
+        edge = ndimage.distance_transform_edt(inside) - ndimage.distance_transform_edt(~inside)
+        weight = np.clip(0.5 + edge / soft, 0, 1)
+        weight = weight * weight * (3.0 - 2.0 * weight)
         rgb = patch[..., :3]
         top = rgb.max(axis=2)
         saturation = (top - rgb.min(axis=2)) / np.maximum(top, 1.0)
@@ -370,7 +374,19 @@ def living(rgba, regions, t, height):
         moved = np.stack([ndimage.map_coordinates(pm[..., c], coords, order=1, mode="nearest") for c in range(4)], 2)
         a = moved[..., 3:4] / 255.0
         colour = np.where(a > 1e-3, moved[..., :3] / np.maximum(a, 1e-3), 0)
-        colour = colour * (1.0 + (light - 1.0) * np.clip(weight, 0, 1)[..., None])
+        lit = np.clip(weight, 0, 1)
+        if kind == "flame" and light != 1.0:
+            # the flicker sits on the brightest paint, so it follows the flame and not the trace
+            lum = colour @ np.array([0.299, 0.587, 0.114], np.float32)
+            among = lum[inside & (lit > 0.5) & (a[..., 0] > 0.5)]
+            if among.size > 8:
+                low, high = np.percentile(among, (50, 95))
+                core = np.clip((lum - low) / max(float(high - low), 8.0), 0, 1)
+                lit = lit * core * core * (3.0 - 2.0 * core)
+        if light > 1.0:                        # towards white, never past it
+            colour = colour + (255.0 - colour) * np.clip((light - 1.0) * 1.8 * lit, 0, 1)[..., None]
+        elif light < 1.0:                      # towards amber: a dimmed flame is not olive
+            colour = colour * (1.0 + (light - 1.0) * lit[..., None] * np.array([0.3, 0.75, 1.0], np.float32))
         new = np.concatenate([np.clip(colour, 0, 255), moved[..., 3:4]], axis=2)
         changed = weight > 0.004
         if out is rgba:
