@@ -83,6 +83,52 @@ def _slivers(mask, alpha, pivot, height):
     return solid & ~opened & (np.hypot(gx - pivot[0], gy - pivot[1]) < 0.14 * height)
 
 
+def _backing(picture, limb, stays, pivot, height):
+    """What of a limb behind the body the body hides, made up: the limb's own paint, shaded, carried a
+    little way on toward the joint, so that a limb that moves leaves no gap where it went in.
+
+    Returns (paint, outline), or None. The outline is the picture as it stood around there: the made-up
+    paint is only ever shown inside it."""
+    solid = limb & (picture[..., 3] == 255)
+    if not solid.any():
+        return None
+    ys, xs = np.nonzero(solid)
+    reach, travel = max(3, int(round(0.045 * height))), int(round(0.12 * height))
+
+    def around(margin):
+        return (slice(max(0, ys.min() - margin), min(limb.shape[0], ys.max() + margin + 1)),
+                slice(max(0, xs.min() - margin), min(limb.shape[1], xs.max() + margin + 1)))
+    box = around(reach)
+    yy, xx = np.mgrid[box]
+    cy, cx = ys.mean(), xs.mean()
+    toward = (xx - cx) * (pivot[0] - cx) + (yy - cy) * (pivot[1] - cy) > 0
+    hidden = (ndimage.distance_transform_edt(~solid[box]) <= reach) & toward & stays[box]
+    hidden &= picture[box][..., 3] == 255       # behind a soft pixel it would show at rest
+    if not hidden.any():
+        return None
+    hidden |= solid[box] & ndimage.binary_dilation(stays[box], iterations=3)   # lapped, or a hairline shows
+    deep = ndimage.binary_erosion(solid[box], iterations=max(2, int(round(0.01 * height))))
+    known = deep if deep.any() else solid[box]                # the rim is no sample, nor is the body's paint
+    colour = 0.8 * effects.inpaint(picture[box][..., :3].astype(np.float32), ~known)     # and it is shaded
+    paint, outline = np.zeros_like(picture), np.zeros_like(picture)
+    paint[box][hidden] = np.concatenate([np.clip(colour[hidden] + 0.5, 0, 255),
+                                         np.full((int(hidden.sum()), 1), 255.0)], axis=1).astype(np.uint8)
+    outline[around(travel)] = picture[around(travel)]
+    return paint, outline
+
+
+def _within(placed, outline):
+    """A placed patch kept only where another placed patch is painted."""
+    (patch, rows, cols), (mask, mask_rows, mask_cols) = placed, outline
+    r0, r1 = max(rows.start, mask_rows.start), min(rows.stop, mask_rows.stop)
+    c0, c1 = max(cols.start, mask_cols.start), min(cols.stop, mask_cols.stop)
+    if r1 <= r0 or c1 <= c0:
+        return patch[:0], slice(0, 0), slice(0, 0)
+    patch = patch[r0 - rows.start:r1 - rows.start, c0 - cols.start:c1 - cols.start]
+    mask = mask[r0 - mask_rows.start:r1 - mask_rows.start, c0 - mask_cols.start:c1 - mask_cols.start]
+    return patch * mask[..., 3:4], slice(r0, r1), slice(c0, c1)
+
+
 def _rim(mask, alpha, margin):
     """The soft edge of an item that its outline ran just inside: it goes with the item."""
     soft = (alpha > 0) & (alpha < 250) & ~mask
@@ -183,6 +229,8 @@ class Puppet:
         self.middle = (across.min() + across.max() + 1) / 2.0 if across.size else self.rig["anchor"][0]
         self.base, layers = self._cut_layers(loose)
         self.cut = self._boxed(layers)
+        self.backings = {name: self._boxed([(name, paint), (name, outline)])
+                         for name, (paint, outline) in self.backings.items()}
         self.loose = {name for name, _, _ in self.cut}             # parts on layers of their own
         self.caps, self.skirts = {}, {}
         for name, layer, corner in self.cut:
@@ -311,7 +359,7 @@ class Puppet:
     def _cut_layers(self, figure):
         """Lift held items (or any part marked "cut") off, and fill in what was behind."""
         base = figure.copy()
-        layers = []
+        layers, self.backings = [], {}
         wanted = [p for p in self.rig["parts"] if p.get("cut", p["role"] == "item") and p.get("polygon")]
         margin = max(1, int(round(0.006 * self.H)))           # take the item's own outline along
         # the painting's soft fringe has only backdrop behind it, and laid over itself it turns more solid
@@ -321,6 +369,8 @@ class Puppet:
             inked = base[..., 3] > 0
             drawn = effects.polygon_mask(base.shape[:2], part["polygon"]) > 0.5
             mask = ndimage.binary_dilation(drawn, iterations=margin) & inked
+            if part["z"] < 0:       # behind the body, so the seam between them is the body's edge, not its own
+                mask &= drawn | ndimage.binary_dilation(~inked, iterations=margin + 1)
             if not mask.any():
                 continue
             mask |= _stranded(inked, mask, margin)
@@ -332,6 +382,10 @@ class Puppet:
                 mask &= ~ndimage.binary_propagation(grazed & beside, mask=grazed)
             layer = np.where(mask[..., None], base, 0).astype(np.uint8)
             stays = (base[..., 3] >= 250) & ~mask
+            if part["role"] == "foot" and part["z"] < 0:
+                backing = _backing(base, mask, stays, part["pivot"], self.H)
+                if backing is not None:
+                    self.backings[part["name"]] = backing
             reach = max(3, int(0.035 * self.H))
             if part["role"] in ("arm", "foot"):
                 cover = _closed_round(stays, 2 * reach)    # wider than an item: round its edge, not steps
@@ -513,7 +567,7 @@ class Puppet:
         """The sampler for a state. Only a few are kept: each holds some 36 bytes a pixel."""
         source = self._cache.pop(state, None)
         if source is None:
-            while len(self._cache) >= max(8, len(self.cut) + len(self.caps) + len(self.skirts) + len(self.prints) + 3):
+            while len(self._cache) >= max(8, len(self.cut) + len(self.caps) + len(self.skirts) + 2 * len(self.backings) + len(self.prints) + 3):
                 self._cache.pop(next(iter(self._cache)))
             source = warp.Source(matte.premultiplied(redraw()))
         self._cache[state] = source                 # most recently used last
@@ -568,6 +622,13 @@ class Puppet:
                         placed = warp.place(self._source("skirt " + name, skirt, t, None, corner),
                                             view @ world[above] @ warp.translate(*corner), shape)
                         warp.paste(canvas, placed, min(left, 1.0))
+
+        for name, ((_, paint, corner), (_, outline, edge)) in self.backings.items():   # beneath all: gaps only
+            placed = warp.place(self._source("backing " + name, paint, t, None, corner),
+                                view @ world[name] @ warp.translate(*corner), shape)
+            inside = warp.place(self._source("outline " + name, outline, 0.0, None, edge),
+                                view @ world[self.parts[name]["parent"]] @ warp.translate(*edge), shape)
+            warp.paste(canvas, _within(placed, inside), behind=True)
 
         if glow:
             for g, owner in zip(self.rig["glows"], self.glow_owner):

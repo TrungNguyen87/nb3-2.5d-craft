@@ -8,6 +8,7 @@ classes hold one test for each fault once found in the core.
 """
 
 import contextlib
+import dataclasses
 import io
 import json
 import os
@@ -884,6 +885,26 @@ class MendedPuppet(unittest.TestCase):
         ox, oy = pad[0] - pup.offset[0], pad[1] - pup.offset[1]
         under = frame[oy + 100:oy + 120, ox + 60:ox + 78]      # under the raised arm, where the sleeve hung
         self.assertLess(int((under[..., 3] > 40).sum()), 20)
+
+    def test_a_foot_on_its_own_layer_leaves_no_gap_under_the_body(self):
+        figure = np.zeros((220, 200, 4), np.uint8)
+        figure[40:150, 60:140] = (60, 90, 160, 255)                     # a body
+        figure[150:185, 70:110] = (70, 55, 50, 255)                     # a boot showing below it
+        rig = {"size": [200, 220], "anchor": [100, 184], "height": 145, "parts": [
+            {"name": "body", "pivot": [100, 150]},
+            {"name": "foot_left", "side": "left", "pivot": [90, 150], "cut": True,
+             "polygon": [[68, 151], [112, 151], [112, 188], [68, 188]]}]}
+        pup = Puppet(figure, rig)
+        self.assertLessEqual(rest_difference(pup, figure), 2)
+        pose = motion.pose("rest", 0.0, pup.rig)
+        pose.parts["foot_left"] = dataclasses.replace(pose.parts["foot_left"], dy=6 / pup.H)     # the boot drops
+        frame = matte.straight(pup.render(pose, 0.0, (0, 0, 0, 0), glow=False, particles=False, shadow=False))
+        ox, oy = pup.offset
+        seam = frame[150 - oy:156 - oy, 80 - ox:100 - ox]
+        self.assertTrue((seam[..., 3] == 255).all())                    # no gap opened
+        self.assertLess(int(seam[..., :3].max()), 90)                   # what fills it is the boot's, not the body's
+        hem = frame[149 - oy, 80 - ox:100 - ox].astype(int)
+        self.assertLessEqual(int(np.abs(hem - (60, 90, 160, 255)).max()), 6)        # and the body kept its edge
 
 
 # ------------------------------------------------------------------ faults once found: files and messages

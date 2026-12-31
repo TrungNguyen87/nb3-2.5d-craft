@@ -107,7 +107,7 @@ Keys you can add to a part:
 | `z` | what is in front. Left out: foot -2, tail and wing -1, body and prop 0, sway 1, head 2, hat 3, arm 4, item 5. An item below 0 is behind the body |
 | `feather` | how soft the part's edge is, as a share of the height |
 | `swing` | arms only: how much of a clip's arm movement this arm takes, 1 being all of it. Left out, an arm that stands clear gets 1 and an arm lying across the body less (down to 0.3), so that it does not drag the body; `wave` and `attack` then lift it off the sheet instead |
-| `cut` | `true` lifts the part onto its own layer and fills in behind it. Items are cut already |
+| `cut` | `true` lifts the part onto its own layer. In front of the body, what it covered is filled in. A foot behind the body gets a little made-up paint under the body instead, so that it can move without a gap. Items are cut already |
 | `phase` | feet: when in the step it lifts, 0 to 1; for more than two feet |
 | `depth`, `lift` | for the 3D model: how round the part is (1 is normal) and how far forward (positive) or back, as a share of the height |
 
