@@ -192,5 +192,7 @@ It reads the file, dresses every outfit (and every item that is in no outfit) an
 | `reaches the edge of the canvas`, `nothing moves`, `the loop jumps` (with `--clips`) | a fault in one clip | smaller item, or add the missing rig part |
 | note: `is in no outfit` | nothing wears it | add it, or ignore |
 | note: `sticks out of the body picture` | a tall hat or a long staff | fine: the frames grow |
+| note: `its picture is in N separate pieces` | the item was painted broken, or is a pair | a pair is fine; else paint it whole, the gap shows as soon as it moves |
+| note: `its picture has a see-through hole` | paint is missing inside it, often cut out by the body it was painted on | a ring is fine; else paint it closed, the next body shows through |
 
 It does not judge the look. It passes a hat over the eyes, old clothes showing past a shirt, an item on the wrong part and a wrong layer. Look at `place`, `matrix` and the animations.

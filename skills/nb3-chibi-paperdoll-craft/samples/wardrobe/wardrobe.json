@@ -5,7 +5,7 @@
     "hat_wizard": {"file": "hat_wizard.png", "at": [511.5, 266]},
     "hat_straw": {"file": "hat_straw.png", "at": [510.5, 324]},
     "cape": {"file": "cape.png", "at": [513.5, 751], "layer": "behind", "role": "sway"},
-    "staff": {"file": "staff.png", "at": [694.5, 619.5], "grip": [692, 752, 36],
+    "staff": {"file": "staff.png", "at": [694.5, 619.5], "grip": [692, 752, 56],
       "glows": [{"center": [701, 323], "radius": 34, "color": "#8fdcff"}]},
     "shield": {"file": "shield.png", "at": [327.5, 754], "part": "arm_left", "role": "item", "pivot": [336, 750]}
   },

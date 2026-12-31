@@ -445,6 +445,13 @@ class Commands(Base):
                       'no body inside', '"boots" is mostly outside'):
             self.assertIn(words, out)
 
+    def test_check_notes_a_picture_in_pieces_or_with_a_hole(self):
+        notes = '\n'.join(wardrobe.check(self.closet)[1])
+        self.assertIn('"boots": its picture is in 2 separate pieces', notes)
+        self.assertIn('"halo": its picture has a see-through hole', notes)
+        for whole in ('sword', 'shirt', 'cape'):
+            self.assertNotIn(f'"{whole}": its picture', notes)
+
 
 if __name__ == '__main__':
     unittest.main()

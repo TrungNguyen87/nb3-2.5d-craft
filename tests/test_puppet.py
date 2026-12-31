@@ -405,6 +405,10 @@ class Commands(unittest.TestCase):
             self.assertTrue(Path("cut out", name).is_file(), name)
         self.run_command("animate", "cut out", "--rig", "hand.json", "--clips", "hop", "-o", "from folder")
         self.assertEqual(len(opened("from folder/hop.webp")[0]), motion.CLIPS["hop"].frames)
+        self.run_command("rig", "cut out")                      # `overlay` redraws the file `rig` wrote
+        Path("cut out", "rig_overlay.png").unlink()
+        self.run_command("overlay", "cut out")
+        self.assertTrue(Path("cut out", "rig_overlay.png").is_file())
 
     def test_rig_overlay_animate_check_with_the_guessed_rig(self):
         self.run_command("rig", self.NAME)

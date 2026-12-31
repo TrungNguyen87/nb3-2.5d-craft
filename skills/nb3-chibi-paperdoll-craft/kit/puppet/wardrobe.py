@@ -819,6 +819,25 @@ def _floating(pup):
     return out
 
 
+def _flaws(paint):
+    """What in an item's own picture shows once it is worn elsewhere or moved."""
+    solid = paint[..., 3] > 128
+    total = int(solid.sum())
+    out = []
+    labels, _ = ndimage.label(solid, structure=np.ones((3, 3)))
+    pieces = int((np.bincount(labels.ravel())[1:] > max(30, 0.02 * total)).sum())
+    if pieces > 1:
+        out.append(f"its picture is in {pieces} separate pieces: fine for a pair, else repaint it whole "
+                   f"(the gap shows as soon as it moves)")
+    labels, _ = ndimage.label(ndimage.binary_fill_holes(solid) & (paint[..., 3] < 20))
+    sizes = np.bincount(labels.ravel())[1:]
+    if sizes.size and sizes.max() > max(60, 0.004 * total):
+        ys, xs = np.nonzero(labels == 1 + int(sizes.argmax()))
+        out.append(f"its picture has a see-through hole of {int(sizes.max())} px near x {int(np.median(xs))}, "
+                   f"y {int(np.median(ys))} of the trimmed item: fine for a ring, else repaint it closed")
+    return out
+
+
 def check(closet, clips=()):
     """(problems, notes) for every outfit, and for every item that no outfit wears."""
     problems, notes = [], []
@@ -827,6 +846,11 @@ def check(closet, clips=()):
         if not any(name in worn for worn in closet.outfits.values()):
             looks[name] = [name]
             notes.append(f'item "{name}" is in no outfit')
+    for name in closet.items:
+        try:
+            notes += [f'item "{name}": {flaw}' for flaw in _flaws(art(closet, name))]
+        except (ValueError, FileNotFoundError):
+            pass                                            # reported below, where the item is worn
     for label, items in looks.items():
         try:
             pup = dress(closet, items)
@@ -914,7 +938,8 @@ def run_place(args):
               f'{item["does"]}')
     for line in closet.warnings:
         print("warning:", line)
-    print(f'wrote {out}. LOOK at it: change "at", "scale", "rotate" and "grip" until all sits right.')
+    print(f'wrote {out}. LOOK at it: change "at", "width" (or "scale"), "rotate" and "grip" until all sits right.'
+          if pup.worn else f"wrote {out}: the bare body.")
     return 0
 
 

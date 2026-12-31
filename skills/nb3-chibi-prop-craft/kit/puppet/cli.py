@@ -124,8 +124,11 @@ def run_overlay(args):
     crop = [float(v) for v in names(args.crop)] if args.crop else None
     if crop and len(crop) != 4:
         raise ValueError("--crop is x0,y0,x1,y1")
-    default = Path(args.picture).with_suffix("").name + ("_overlay_crop.png" if crop else "_overlay.png")
-    out = Path(args.out or ((path.parent if path else Path(".")) / default))
+    base = Path(args.picture)
+    # the name `rig` gave it (rig.json -> rig_overlay.png), so the file looked at is the one redrawn
+    name = path.stem.replace(".rig", "") if path else base.with_suffix("").name
+    folder = path.parent if path else (base if base.is_dir() else base.parent)
+    out = Path(args.out) if args.out else folder / f"{name}_overlay{'_crop' if crop else ''}.png"
     rigs.overlay(picture["figure"], rig, out, crop=crop, grid=not args.no_grid)
     print(f"wrote {out}")
     return 0
@@ -250,8 +253,11 @@ def run_check(args):
     marked = matte.composite(pup.base, (38, 44, 66))
     holes = holes_behind_items(pup)
     for name, size, where, mask in holes:
-        problems.append(f"{name}: lifting it leaves a {size} px hole in the body near x {where[0]}, y {where[1]}. "
-                        f"Trace the item more tightly, or remove this part so that it bends with its arm.")
+        fix = ("Trace the item more tightly, or remove this part so that it bends with its arm."
+               if pup.parts[name]["role"] == "item" else
+               'Trace it more tightly, or take "cut" off this part so that it bends with the body.')
+        problems.append(f"{name}: lifting it leaves a {size} px hole in the body near x {where[0]}, "
+                        f"y {where[1]}. {fix}")
         marked[mask] = (255, 0, 255)
     if holes:
         Image.fromarray(marked).save(out / "holes.png")

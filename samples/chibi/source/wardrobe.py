@@ -550,10 +550,13 @@ def render(name, out, samples=96, scale=1.0):
     else:
         item = ITEMS[name]()
         for o in body:
-            if name == "cape":
-                o.hide_render = True                  # worn behind: draw all of it
-            else:
+            if name == "shield":
                 o.is_holdout = True                   # what the body covers is left out
+            else:
+                o.hide_render = True                  # drawn whole: a hole where this body was
+                                                      # would show on any other
+        if name.startswith("hat"):                    # a hat still ends where a head begins, but a
+            S.ball((0, 0.035, 1.35), (0.50, 0.475, 0.47), sub=6).is_holdout = True     # smooth one
         picture = studio.clean_alpha(studio.render())
         picture[..., :3] = np.minimum(picture[..., :3], 248)
     studio.save_png(Path(out) / f"{name}.png", picture)
