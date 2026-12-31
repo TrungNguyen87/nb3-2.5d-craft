@@ -338,6 +338,27 @@ def add_glow(canvas, center, radius, colour, strength, spill=1.0):
     area[..., :3] += tint * add * np.clip(area[..., 3:4] - area[..., :3], 0, 1)
 
 
+def open_shadow(layer, figure_alpha):
+    """The painted floor shadow as it would look with the figure lifted off it.
+
+    Nothing was ever painted under the feet, so each hidden stretch of a row is
+    blended from the shadow on either side of it.
+    """
+    hidden = ndimage.binary_dilation(figure_alpha > 0, iterations=2)
+    out = layer.astype(np.float32)
+    out[..., :3] *= out[..., 3:4] / 255.0
+    columns = np.arange(layer.shape[1])
+    for y in np.nonzero((layer[..., 3] > 0).any(axis=1))[0]:
+        gap = hidden[y]
+        if gap.any() and not gap.all():
+            for c in range(4):
+                out[y, gap, c] = np.interp(columns[gap], columns[~gap], out[y, ~gap, c])
+    soft = max(2.0, len(columns) * 0.004)
+    out[hidden] = ndimage.gaussian_filter(out, (2 * soft, soft, 0))[hidden]
+    out[..., :3] /= np.maximum(out[..., 3:4] / 255.0, 1e-6)
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
 def shadow(shape, center, width, lift):
     """A soft ellipse on the ground, smaller and fainter the higher the figure is."""
     H, W = shape

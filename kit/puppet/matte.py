@@ -236,7 +236,7 @@ def _segment(rgb, field, noise, keep=()):
             continue
         walls = r[y0:y1, x0:x1][ring]
         # walled in by paint on nearly every side: white hair beside a dark line is not
-        if np.median(walls) > max(30.0, 3 * tau) and np.mean(walls > 2.5 * tau) >= 0.8 \
+        if np.median(walls) > max(30.0, 3 * tau) and np.mean(walls > 2.5 * tau) >= 0.7 \
                 and np.mean(r[comp]) <= tau * 0.85:
             opened |= ndimage.binary_erosion(comp)
     bg_seed &= ~kept
@@ -248,6 +248,10 @@ def _segment(rgb, field, noise, keep=()):
     if opened.any():
         calm = (r <= 2.5 * tau) & (grad <= 3.0) & ~fg_seed
         pocket = ndimage.binary_dilation(opened, mask=calm | opened, iterations=0)
+        # a few steps more through the contact shading that lines such a gap
+        shaded = (r <= 4 * tau) & ~fg_seed
+        opened = ndimage.binary_dilation(opened, mask=shaded | opened, iterations=max(4, int(0.005 * max(h, w))))
+        pocket |= opened
         bg_seed |= pocket
     lean = np.clip((r - 0.5 * tau) / (2.5 * tau), 0.0, 1.0)
     prob = _random_walker(rgb, fg_seed, bg_seed, lean, sigma=max(4.0, 0.8 * tau))

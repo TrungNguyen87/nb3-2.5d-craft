@@ -85,6 +85,7 @@ class Puppet:
         self.rig = _shift(rig, int(x0), int(y0))
         self.figure = figure[y0:y1, x0:x1]
         self.shadow = None if shadow is None else shadow[y0:y1, x0:x1]
+        self.ground = None if shadow is None else effects.open_shadow(self.shadow, self.figure[..., 3])
         self.H = float(rig["height"])
         self.parts = {p["name"]: p for p in self.rig["parts"]}
 
@@ -259,17 +260,19 @@ class Puppet:
             self._particles(canvas, pose, world, view, scale)
 
         if shadow:
-            self._shadow(canvas, pose, view, scale, shadow)
+            still = all(np.allclose(m, np.eye(3), atol=1e-4) for m in world.values())
+            self._shadow(canvas, pose, view, scale, shadow, still)
         return canvas
 
-    def _shadow(self, canvas, pose, view, scale, mode):
+    def _shadow(self, canvas, pose, view, scale, mode, still=False):
         """The picture's own floor shadow (or a soft ellipse) under everything."""
         high = min(1.0, max(0.0, pose.lift) / 0.35)
         ax, ay = self.rig["anchor"]
         if self.shadow is not None and mode in ("auto", "picture"):
             k = 1 - 0.35 * high
             matrix = view @ warp.translate(ax, ay) @ warp.scale(k) @ warp.translate(-ax, -ay)
-            placed = warp.place(self._source("shadow", self.shadow, 0.0, None), matrix, canvas.shape[:2])
+            key, layer = ("shadow", self.shadow) if still else ("ground", self.ground)
+            placed = warp.place(self._source(key, layer, 0.0, None), matrix, canvas.shape[:2])
             warp.paste(canvas, placed, 1 - 0.55 * high, behind=True)
         elif mode in ("soft", True):
             center = warp.apply(view, np.array([[ax, ay]], float))[0]
