@@ -41,6 +41,7 @@ painting itself holds stays in front of what is worn.
     chibi.py wardrobe check wardrobe.json
 """
 
+import copy
 import json
 import math
 from dataclasses import dataclass, field
@@ -528,6 +529,13 @@ def dress(closet, names):
                     at=closet.items[name]["at"], size=(int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1))
     pup = state.puppet(np.pad(closet.picture["shadow"], pads))
     pup.worn, pup.margin, pup.solid = state.worn, (left, top), body[..., 3] >= PAINT
+
+    def rebuild(lifted):                 # an arm lifted for a clip: dress again, so gloves follow it
+        closet_up = copy.copy(closet)
+        closet_up.rig = {**closet.rig, "parts": [{**p, "cut": True} if p["name"] in lifted else p
+                                                 for p in closet.rig["parts"]]}
+        return dress(closet_up, names)
+    pup._rebuild = rebuild
     return pup
 
 
@@ -932,6 +940,8 @@ def run_render(args):
                                     glow=not args.no_glow, sparkles=not args.no_sparkles,
                                     particles=not args.no_particles)
             animation.fps = args.fps or animation.fps
+            for note in animation.extra.get("notes", ()):
+                print(f"note ({label}):", note)
             for name in formats:
                 if name == "frames":
                     export.save_frames(folder / "frames", animation)

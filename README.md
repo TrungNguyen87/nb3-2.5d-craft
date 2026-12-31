@@ -29,7 +29,7 @@ One picture on a flat backdrop is enough. The kit cuts it out, rigs it like a pa
 
 | | |
 |---|---|
-| **Moves** | idle, walk, run, hop, jump, wave, cast, cheer, bow, surprised, sleep, float, sway, pulse, bounce, spin |
+| **Moves** | idle, walk, run, hop, jump, wave, attack, cast, cheer, bow, surprised, sleep, float, sway, pulse, bounce, spin |
 | **Comes alive** | blinks, glowing lights, flickering flames, sparkles, Z and ! marks |
 | **You get** | WebP, GIF, APNG or MP4 to watch; a sprite sheet with a JSON file for a game; single frames |
 | **Walking** | a stride when the painting looks to the side, a waddle when it looks at you |

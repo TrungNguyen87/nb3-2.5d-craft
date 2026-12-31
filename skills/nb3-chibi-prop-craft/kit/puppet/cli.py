@@ -159,6 +159,8 @@ def run_animate(args):
                                 sparkles=not args.no_sparkles, particles=not args.no_particles, shadow=shadow)
         if args.fps:
             animation.fps = args.fps
+        for note in animation.extra.get("notes", ()):
+            print("note:", note)
         written = []
         for name in formats:
             if name == "frames":
@@ -208,6 +210,7 @@ def holes_behind_items(pup):
 
 def check_clip(pup, clip):
     """Faults a viewer would notice in one clip."""
+    pup = pup.for_clip(clip)
     pad = pup.pad_for([clip])
     warnings, frames = [], []
     for i, t in enumerate(motion.times(clip)):

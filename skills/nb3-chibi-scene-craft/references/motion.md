@@ -13,8 +13,9 @@ python3 $S/scripts/chibi.py clips
 | `run` | loop | a faster walk with a lean | feet |
 | `hop` | once | crouch, small jump, soft landing | anything |
 | `jump` | once | a high jump with happy eyes | eyes for the smile |
-| `wave` | once | raises the hand that holds nothing and waves | an arm |
-| `cast` | once | lifts the arm that holds an item, glows flare, stars burst | an arm |
+| `wave` | once | raises the hand that holds nothing up beside the head and waves it | an arm |
+| `attack` | once | winds up, strikes with what the hand holds (or a bare hand), follows through; a soft sweep shows the blow | an arm |
+| `cast` | once | lifts the arm holding what is nearest the first glow, glows flare, stars burst | an arm |
 | `cheer` | once | arms up, two hops, stars | arms |
 | `bow` | once | a polite bow | a head |
 | `surprised` | once | startled jump and an exclamation mark | anything |
@@ -28,7 +29,9 @@ python3 $S/scripts/chibi.py clips
 
 A clip whose parts are missing does less, not something wrong. `check` says "nothing moves" when a clip has nothing to work with.
 
-- **A wave that hardly shows:** the free arm lies across the body and takes only part of the movement. Raise its `swing` in the [rig](rigging.md#parts) toward 1 and watch what it drags.
+- **Arms that go a long way** (`wave`, `attack`): for these two clips the arm comes off the sheet onto a layer of its own, the body behind it is filled in, and the shoulder stays put over the joint. An arm the [rig](rigging.md#parts) gives a `swing` or a `cut` is left as the rig says: `"cut": false` keeps it bent with the sheet, no further than about 50°.
+- **Both hands full:** `wave` raises nothing, and `animate` says so.
+- **The floor shadow** of the painting stays on the floor, and the dark patch under each foot goes with that foot, fading as it lifts.
 - **Spell stars** start at the first glow in the rig. With no glow they start at the tip of what the hand holds.
 
 ## Rendering

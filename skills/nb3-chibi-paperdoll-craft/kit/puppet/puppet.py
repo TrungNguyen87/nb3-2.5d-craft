@@ -6,9 +6,11 @@ At rest every layer sits exactly where it came from, so the first frame is the
 painting.
 """
 
+import math
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 from . import effects, matte, motion, rig as rigs, warp
@@ -57,6 +59,16 @@ def _returned(mask, inked):
     beside = ndimage.binary_dilation(inked & ~mask, iterations=2)
     scraps = [i for i in np.unique(labels[beside]) if i and i != main and sizes[i] < 0.02 * sizes[main]]
     return np.isin(labels, scraps)
+
+
+def _closed_round(mask, radius):
+    """Coverage (0..1) of mask with its hollows narrower than twice radius bridged by round edges."""
+    pad = radius + 2
+    wide = np.pad(mask, pad)
+    closed = ndimage.distance_transform_edt(ndimage.distance_transform_edt(~wide) <= radius) > radius
+    closed |= wide
+    soft = ndimage.gaussian_filter(closed.astype(np.float32), 1.0)
+    return np.clip((soft - 0.5) * 2.0 + 0.5, 0, 1)[pad:-pad, pad:-pad]
 
 
 def _rim(mask, alpha, margin):
@@ -118,6 +130,11 @@ def _shift(rig, dx, dy):
     return out
 
 
+def _cutting(rig, names):
+    """The rig with these parts marked "cut"."""
+    return {**rig, "parts": [{**p, "cut": True} if p["name"] in names else p for p in rig["parts"]]}
+
+
 class Puppet:
     def __init__(self, figure, rig, shadow=None, cell=None):
         rig = rigs.validate(rig)
@@ -127,6 +144,7 @@ class Puppet:
                                 f"this one is {W_img}x{H_img}: propose a new rig or scale its numbers")
         self.picture_size = (W_img, H_img)
         shadow = shadow if shadow is not None and shadow[..., 3].any() else None
+        self._made, self._variants = (figure, rig, shadow, cell), {}      # to build it again, arms lifted
 
         painted = figure[..., 3] > 0
         if shadow is not None:
@@ -140,7 +158,9 @@ class Puppet:
         self.rig = _shift(rig, int(x0), int(y0))
         self.figure = figure[y0:y1, x0:x1]
         self.shadow = None if shadow is None else shadow[y0:y1, x0:x1]
-        self.ground = None if shadow is None else effects.open_shadow(self.shadow, self.figure[..., 3])
+        self.ground, self.prints = None, []                 # the floor shadow once things move
+        if shadow is not None:
+            self.ground = effects.open_shadow(self.shadow, self.figure[..., 3], 0.033 * float(rig["height"]))
         self.H = float(rig["height"])
         self.parts = {p["name"]: p for p in self.rig["parts"]}
 
@@ -151,6 +171,9 @@ class Puppet:
         self.middle = (across.min() + across.max() + 1) / 2.0 if across.size else self.rig["anchor"][0]
         self.base, layers = self._cut_layers(loose)
         self.cut = self._boxed(layers)
+        self.loose = {name for name, _, _ in self.cut}             # parts on layers of their own
+        self.caps = {name: (self._cap(name, layer, corner), corner) for name, layer, corner in self.cut
+                     if self.parts[name]["role"] in ("arm", "foot") and self.parts[name]["z"] >= 0}
 
         h, w = self.base.shape[:2]
         self.verts, self.tris = warp.grid(w, h, cell or max(2.0, self.H / 60.0))
@@ -165,9 +188,62 @@ class Puppet:
         self.glow_owner = [self._owner(g["center"]) for g in self.rig["glows"]]
         self.sprite_owner = [self._owner(s["center"]) for s in self.sprites]
         self.sprite_source = [warp.Source(matte.premultiplied(s["rgba"])) for s in self.sprites]
+        if self.ground is not None:
+            self.prints = self._contacts()
         self._cache = {}
 
     # -------------------------------------------------------------- building
+
+    def _contacts(self):
+        """What the ground layer leaves out of the painted shadow, the dark contact under things,
+        one piece for each foot it lies by (the rest goes with the whole figure):
+        [(owner, pixels, top-left corner, sole point)]. Each travels with its owner and fades as it
+        lifts."""
+        painted, broad = self.shadow.astype(np.float32) / 255.0, self.ground[..., 3] / 255.0
+        alpha = np.clip((painted[..., 3] - broad) / np.maximum(1.0 - broad, 1e-3), 0, 1)
+        alpha[alpha < 2 / 255] = 0
+        if not alpha.any():
+            return []
+        solid = self.figure[..., 3] > 128
+        feet = [(p["name"], (effects.polygon_mask(solid.shape, p["polygon"]) > 0.5) & solid)
+                for p in self.rig["parts"] if p["role"] == "foot" and p.get("polygon")]
+        feet = [(name, mask) for name, mask in feet if mask.any()]
+        owner = np.full(solid.shape, -1)
+        if feet:
+            away = np.stack([ndimage.distance_transform_edt(~mask) for _, mask in feet])
+            owner = np.where(away.min(axis=0) < 0.07 * self.H, away.argmin(axis=0), -1)
+        out, under = [], 0.025 * self.H
+        for index, (name, mask) in enumerate(feet + [("root", solid)]):
+            share = np.where(owner == (index if name != "root" else -1), alpha, 0)
+            if not share.any() or not mask.any():
+                continue
+            # the floor under the sole was never painted: the dark around it runs on underneath
+            away, (iy, ix) = ndimage.distance_transform_edt(share < 8 / 255, return_indices=True)
+            hidden = ndimage.binary_dilation(mask, iterations=3) & (self.figure[..., 3] > 0) & (away < under)
+            share[hidden] = np.maximum(share[hidden], share[iy[hidden], ix[hidden]] * (1 - away[hidden] / under) ** 0.3)
+            ys, xs = np.nonzero(share)
+            box = (slice(max(0, ys.min() - 2), ys.max() + 3), slice(max(0, xs.min() - 2), xs.max() + 3))
+            pixels = np.dstack([self.shadow[box][..., :3], np.round(255 * share[box]).astype(np.uint8)])
+            rows, cols = np.nonzero(mask)
+            sole = (float(cols[rows >= rows.max() - 2].mean()), float(rows.max()))
+            out.append((name, pixels, (box[1].start, box[0].start), sole))
+        return out
+
+    def for_clip(self, clip):
+        """The puppet that draws this clip. An arm the clip swings far comes off the sheet, onto a
+        layer of its own with the body filled in behind it: bent with the sheet it would tear the
+        paint. An arm the rig gives a "cut" or "swing" about is left as the rig says."""
+        names = tuple(n for n in motion.far_swings(clip, self.rig)      # unless the rig already says
+                      if not {"cut", "swing"} & set(self.parts[n]) and self.parts[n].get("polygon"))
+        if not names:
+            return self
+        if names not in self._variants:
+            self._variants[names] = self._rebuild(set(names))
+        return self._variants[names]
+
+    def _rebuild(self, lifted):
+        figure, rig, shadow, cell = self._made
+        return Puppet(figure, _cutting(rig, lifted), shadow, cell)
 
     def _arm_swing(self):
         """How much of a clip's arm movement each arm takes.
@@ -204,7 +280,7 @@ class Puppet:
     def _spark_spot(self):
         """Where a spell's stars start when nothing glows: the tip of what is held, else a hand."""
         parts = [p for p in self.rig["parts"] if p.get("polygon")]
-        side = motion.Pose(self.rig).arm_sides(holding=True)[:1]
+        side = motion.Pose(self.rig).casting_side()
         arms = [p for p in parts if p["role"] == "arm" and p["side"] in side]
         names = {p["name"] for p in arms}
         items = [p for p in parts if p["role"] == "item"]
@@ -236,8 +312,12 @@ class Puppet:
             layer = np.where(mask[..., None], base, 0).astype(np.uint8)
             stays = (base[..., 3] >= 250) & ~mask
             reach = max(3, int(0.035 * self.H))
-            inside = ndimage.binary_closing(np.pad(stays, reach), iterations=reach)[reach:-reach, reach:-reach]
-            behind = mask & inside & (base[..., 3] >= 250) & ~fringe
+            if part["role"] in ("arm", "foot"):
+                cover = _closed_round(stays, 2 * reach)    # wider than an item: round its edge, not steps
+            else:
+                cover = ndimage.binary_closing(np.pad(stays, reach),
+                                               iterations=reach)[reach:-reach, reach:-reach].astype(np.float32)
+            behind = mask & (cover > 0) & (base[..., 3] >= 250) & ~fringe
             if part["z"] < 0:
                 behind[:] = False          # drawn under the body: a fill would hide it at rest
             colour = effects.inpaint(base[..., :3].astype(np.float32), mask, known=stays)
@@ -249,12 +329,29 @@ class Puppet:
             kept = base[lap].copy()
             base[mask] = 0
             base[behind] = np.concatenate([np.clip(colour[behind] + 0.5, 0, 255),
-                                           np.full((int(behind.sum()), 1), 255)], axis=1).astype(np.uint8)
+                                           np.round(255 * cover[behind])[:, None]], axis=1).astype(np.uint8)
             base[lap] = kept
             layers.append((part["name"], layer))
         layers.reverse()                   # pasting order: behind ones nearest first, then front ones upwards
         under = [x for x in layers if self.parts[x[0]]["z"] < 0]
         return base, under[::-1] + [x for x in layers if self.parts[x[0]]["z"] >= 0]
+
+    def _cap(self, name, layer, corner):
+        """The round of a lifted limb about its joint. It stays with the body and is drawn over the
+        limb, so turning the limb shows no flat cut end. At rest it repeats what is under it."""
+        ys, xs = np.nonzero(layer[..., 3] > 128)
+        px, py = self.parts[name]["pivot"][0] - corner[0], self.parts[name]["pivot"][1] - corner[1]
+        far = np.hypot(xs - px, ys - py)
+        hand = far >= 0.75 * far.max(initial=1.0)
+        along = (xs - px) * (xs[hand].mean() - px) + (ys - py) * (ys[hand].mean() - py)
+        back = far[along < 0]                    # the joint's own round: what lies behind it, seen from the hand
+        reach = np.percentile(back, 98) + 2 if back.size else 0.0
+        reach = np.clip(reach, 0.015 * self.H, 0.07 * self.H)
+        yy, xx = np.mgrid[:layer.shape[0], :layer.shape[1]]
+        share = np.clip((reach - np.hypot(xx - px, yy - py)) / 2.0 + 0.5, 0, 1)
+        cap = layer.copy()                              # only over solid paint of its own, so at rest it
+        cap[..., 3] = np.where(layer[..., 3] == 255, np.round(255 * share), 0)       # repeats what is under
+        return cap
 
     def _boxed(self, layers):
         """Each cut layer trimmed to its own box: (name, pixels, top-left corner)."""
@@ -341,7 +438,10 @@ class Puppet:
                 above = np.eye(3) if part["parent"] == "root" else get(part["parent"])
                 move = pose.parts[name]
                 if name in self.swing:
-                    move = replace(move, angle=move.angle * self.swing[name])
+                    turn = move.angle * self.swing[name]
+                    if name not in self.loose:                      # bent with the sheet, more would tear it
+                        turn = max(-50.0, min(50.0, turn))
+                    move = replace(move, angle=turn)
                 chain[name] = above @ self._local(part["pivot"], move)
             return chain[name]
 
@@ -368,7 +468,7 @@ class Puppet:
         """The sampler for a state. Only a few are kept: each holds some 36 bytes a pixel."""
         source = self._cache.pop(state, None)
         if source is None:
-            while len(self._cache) >= max(8, len(self.cut) + 3):
+            while len(self._cache) >= max(8, len(self.cut) + len(self.caps) + len(self.prints) + 3):
                 self._cache.pop(next(iter(self._cache)))
             source = warp.Source(matte.premultiplied(redraw()))
         self._cache[state] = source                 # most recently used last
@@ -395,11 +495,19 @@ class Puppet:
         dst = warp.apply(view, moved)
         map_x, map_y = warp.rasterize(dst, self.verts, self.tris, shape, self.rank, source.alpha)
         canvas = source.sample(map_x, map_y)
+        if particles and pose.trail and pose.clip:
+            self._trail(canvas, pose, t, view, scale)
 
         for name, layer, corner in self.cut:
             placed = warp.place(self._source(name, layer, t, None, corner),
                                 view @ world[name] @ warp.translate(*corner), shape)
             warp.paste(canvas, placed, behind=self.parts[name]["z"] < 0)
+            if name in self.caps:
+                cap, corner = self.caps[name]
+                above = self.parts[name]["parent"]
+                placed = warp.place(self._source("cap " + name, cap, t, None, corner),
+                                    view @ world[above] @ warp.translate(*corner), shape)
+                warp.paste(canvas, placed)
 
         if glow:
             for g, owner in zip(self.rig["glows"], self.glow_owner):
@@ -418,14 +526,63 @@ class Puppet:
 
         if shadow:
             still = all(np.allclose(m, np.eye(3), atol=1e-4) for m in world.values())
-            self._shadow(canvas, pose, view, scale, shadow, still)
+            self._shadow(canvas, pose, view, scale, shadow, still, world)
         return canvas
 
-    def _shadow(self, canvas, pose, view, scale, mode, still=False):
+    def _weapon(self):
+        """(part, its far end, halfway there) of what a blow is struck with, in rig pixels."""
+        side = motion.Pose(self.rig).casting_side()
+        arms = [p for p in self.rig["parts"] if p["role"] == "arm" and p["side"] in side and p.get("polygon")]
+        names = {p["name"] for p in arms}
+        held = [p for p in self.rig["parts"] if p["parent"] in names and p["role"] == "item" and p.get("polygon")]
+        for part in held + arms:
+            px, py = part["pivot"]
+            tip = max(part["polygon"], key=lambda q: math.hypot(q[0] - px, q[1] - py))
+            return part["name"], tip, [px + 0.45 * (tip[0] - px), py + 0.45 * (tip[1] - py)]
+        return None
+
+    def _trail(self, canvas, pose, t, view, scale):
+        """A soft sweep along the way the weapon's outer half has just come."""
+        weapon = self._weapon()
+        start, strength = pose.trail
+        if weapon is None or strength <= 0.01 or t <= start:
+            return
+        name, tip, mid = weapon
+        edge = []
+        for when in np.linspace(start, t, 9):
+            world = self.transforms(motion.pose(pose.clip, float(when), self.rig))
+            edge.append(warp.apply(view @ world[name], np.array([tip, mid], float)))
+        h, w = canvas.shape[:2]
+        sweep = Image.new("L", (w * 2, h * 2), 0)
+        draw = ImageDraw.Draw(sweep)
+        for i, (a, b) in enumerate(zip(edge, edge[1:])):
+            quad = [a[0], b[0], b[1], a[1]]
+            draw.polygon([(float(x) * 2, float(y) * 2) for x, y in quad], fill=int(255 * ((i + 1) / 8.0) ** 1.6))
+        alpha = np.asarray(sweep.resize((w, h), Image.BOX), np.float32) / 255.0
+        ys, xs = np.nonzero(alpha > 0)
+        if not ys.size:
+            return
+        pad = int(6 * scale) + 3
+        box = (slice(max(0, ys.min() - pad), ys.max() + pad), slice(max(0, xs.min() - pad), xs.max() + pad))
+        soft = ndimage.gaussian_filter(alpha[box], max(1.0, 0.004 * self.H * scale)) * 0.62 * strength
+        glows = self.rig["glows"]
+        tint = effects.hex_rgb(glows[0]["color"]) if glows else np.array([1.0, 0.93, 0.78], np.float32)
+        tint = 0.45 * tint + 0.55
+        sweep = np.dstack([soft[..., None] * tint[None, None, :], soft])
+        canvas[box] = sweep + canvas[box] * (1.0 - sweep[..., 3:4])
+
+    def _shadow(self, canvas, pose, view, scale, mode, still=False, world=None):
         """The picture's own floor shadow (or a soft ellipse) under everything."""
         high = min(1.0, max(0.0, pose.lift) / 0.35)
         ax, ay = self.rig["anchor"]
         if self.shadow is not None and mode in ("auto", "picture"):
+            for i, (owner, pixels, corner, sole) in enumerate([] if still or world is None else self.prints):
+                at = warp.apply(world[owner], np.array([sole], float))[0]
+                fade = 1.0 - max(0.0, sole[1] - at[1]) / (0.045 * self.H)     # gone as it leaves the floor
+                if fade > 0:
+                    matrix = view @ warp.translate(at[0] - sole[0], 0) @ warp.translate(*corner)
+                    placed = warp.place(self._source(f"print {i}", pixels, 0.0, None), matrix, canvas.shape[:2])
+                    warp.paste(canvas, placed, min(1.0, fade), behind=True)
             k = 1 - 0.35 * high
             matrix = view @ warp.translate(ax, ay) @ warp.scale(k) @ warp.translate(-ax, -ay)
             key, layer = ("shadow", self.shadow) if still else ("ground", self.ground)
@@ -468,11 +625,16 @@ class Puppet:
         spec = motion.CLIPS.get(clip)
         if spec is None:
             raise ValueError(f"unknown clip {clip!r}; there are: {', '.join(motion.CLIPS)}")
+        pup = self.for_clip(clip)
+        if pup is not self:
+            return pup.animate(clip, frames, scale, **options)
         pad = self.pad_for([clip])
         full = max(1.0, scale)          # sampling at points would alias: draw at full size, average down
-        pieces = []
+        pieces, notes = [], []
         for t in motion.times(clip, frames):          # keep only what each frame painted
-            frame = matte.straight(self.render(motion.pose(clip, t, self.rig), t, pad, full, **options))
+            pose = motion.pose(clip, t, self.rig)
+            notes += [n for n in pose.notes if n not in notes]
+            frame = matte.straight(self.render(pose, t, pad, full, **options))
             ys, xs = np.nonzero(frame[..., 3])
             box = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if ys.size else None
             pieces.append((box, frame[box[1]:box[3], box[0]:box[2]].copy() if box else None))
@@ -491,7 +653,7 @@ class Puppet:
         anchor = (round(float((ax + pad[0]) * full - x0) * scale / full, 2),
                   round(float((ay + pad[1]) * full - y0) * scale / full, 2))
         origin = (float(x0 / full - pad[0] + self.offset[0]), float(y0 / full - pad[1] + self.offset[1]))
-        return Animation(clip, drawn, spec.fps, spec.loop, anchor, origin, scale)
+        return Animation(clip, drawn, spec.fps, spec.loop, anchor, origin, scale, {"notes": notes} if notes else {})
 
     def rest(self):
         """The untouched pose at picture size: the check that nothing was repainted."""

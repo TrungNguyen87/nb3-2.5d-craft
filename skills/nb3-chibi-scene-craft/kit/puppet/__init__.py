@@ -6,7 +6,7 @@ comes from the painting itself, and the rest frame is the painting, so the look 
 
     matte     take a picture off its flat backdrop: figure, floor shadow, backdrop
     rig       parts and pivots: proposed automatically, corrected in a JSON file
-    motion    idle, walk, run, hop, wave, cast, sleep, sway... as part transforms
+    motion    idle, walk, run, hop, wave, attack, cast, sleep, sway... as part transforms
     warp      a soft-skinned triangle mesh
     effects   blinking, pulsing glows, floating sparkles, flames, ground shadow
     puppet    one rigged picture, rendered at any moment of any clip

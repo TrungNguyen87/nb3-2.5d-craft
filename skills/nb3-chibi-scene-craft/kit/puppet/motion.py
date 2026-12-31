@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass
 
 TAU = 2.0 * math.pi
+WAG = 16.0          # degrees a waving hand swings to each side
 
 
 # ------------------------------------------------------------------ little curves
@@ -55,6 +56,16 @@ def blink(t, at, width=0.09):
     return 1.0 - bump(t, at - width / 2, at + width / 2)
 
 
+def keys(t, *points):
+    """A value that passes through (time, value) points, easing in and out of each."""
+    if t <= points[0][0]:
+        return points[0][1]
+    for (a, u), (b, v) in zip(points, points[1:]):
+        if t <= b:
+            return u + (v - u) * smooth((t - a) / (b - a))
+    return points[-1][1]
+
+
 # ------------------------------------------------------------------ a pose
 
 @dataclass
@@ -87,6 +98,9 @@ class Pose:
         self.glow = 0.0            # extra light around the glows
         self.lift = 0.0            # height above the ground, for the shadow
         self.particles = []
+        self.trail = None          # (from when, how strong): the sweep of a blow
+        self.clip = None           # the clip this pose belongs to
+        self.notes = []            # what the clip could not do with this rig
 
     def of(self, role, side=None):
         return [p for p in self.rig["parts"] if p["role"] == role and (side is None or p["side"] == side)]
@@ -116,6 +130,69 @@ class Pose:
         held = {p["parent"] for p in self.of("item")}
         sides = [p["side"] for p in arms if (p["name"] in held) == holding]
         return sides or [p["side"] for p in arms]
+
+    def free_sides(self):
+        """Sides whose hand holds nothing; none when both are full."""
+        held = {p["parent"] for p in self.of("item")}
+        return [p["side"] for p in self.of("arm") if p["name"] not in held]
+
+    def casting_side(self):
+        """[the side that casts or strikes]: the arm holding what is nearest the first glow."""
+        sides = self.arm_sides(holding=True)
+        glows = self.rig.get("glows") or []
+        if len(sides) > 1 and glows:
+            gx, gy = glows[0]["center"]
+
+            def away(side):
+                arms = {p["name"] for p in self.of("arm", side)}
+                points = [q for p in self.rig["parts"] if p["name"] in arms or p["parent"] in arms
+                          for q in p.get("polygon") or []]
+                return min((math.hypot(x - gx, y - gy) for x, y in points), default=math.inf)
+            sides = sorted(sides, key=away)
+        return sides[:1]
+
+    def stands(self, item, toward):
+        """1 for a held thing that points up or ahead from the grip (swung over), -1 for one that
+        hangs or trails from it (swung under)."""
+        px, py = item["pivot"]
+        points = item.get("polygon") or [(px, py - 1)]
+        x, y = max(points, key=lambda q: math.hypot(q[0] - px, q[1] - py))
+        return 1 if (py - y) + 0.5 * toward * (x - px) >= 0 else -1
+
+    def raised(self, arm):
+        """Degrees (clockwise on screen) that bring this arm's hand up beside the head."""
+        points = arm.get("polygon") or []
+        if not points:
+            return 0.0
+        px, py = arm["pivot"]
+        far = max(math.hypot(x - px, y - py) for x, y in points)
+        hand = [(x, y) for x, y in points if math.hypot(x - px, y - py) >= 0.75 * far]
+        hx, hy = sum(x for x, _ in hand) / len(hand), sum(y for _, y in hand) / len(hand)
+        girth = sum(math.hypot(x - hx, y - hy) for x, y in hand) / len(hand)
+        out = -1 if (arm.get("side") == "left" if arm.get("side") else hx < px) else 1
+        head = next((p for p in self.of("head") if p.get("polygon")), None)
+        if head:                                             # beside it, not across the face
+            xs, ys = [q[0] for q in head["polygon"]], [q[1] for q in head["polygon"]]
+            tx = min(xs) if out < 0 else max(xs)
+            ty = min((min(ys) + max(ys)) / 2.0, py - 0.1 * self.rig["height"])
+        else:
+            tx, ty = px + out * self.rig["height"], py - self.rig["height"]
+        turn = math.degrees(math.atan2(ty - py, tx - px) - math.atan2(hy - py, hx - px))
+        turn = max(-140.0, min(140.0, (turn + 180.0) % 360.0 - 180.0))
+
+        def covers(degrees):                              # anywhere along the wag
+            for at in (degrees - WAG, degrees, degrees + WAG):
+                c, s = math.cos(math.radians(at)), math.sin(math.radians(at))
+                x = px + c * (hx - px) - s * (hy - py)
+                y = py + s * (hx - px) + c * (hy - py)
+                if any(math.hypot(x - eye["center"][0], y - eye["center"][1]) < 1.6 * max(eye["radius"]) + 0.8 * girth
+                       for eye in self.rig.get("eyes") or []):
+                    return True
+            return False
+        for step in range(0, 61, 5):                     # a hand over an eye is lowered until clear
+            if not covers(turn + out * step):
+                return turn + out * step
+        return turn
 
     def top(self):
         """Where the top of the figure is, in picture pixels."""
@@ -215,12 +292,22 @@ def jump(pose, t):
     pose.mood = "happy"
 
 
+def _waving(pose):
+    return [p["name"] for side in pose.free_sides()[-1:] for p in pose.of("arm", side)]
+
+
 def wave_hand(pose, t):
-    up = hold(t, 0.0, 0.2, 0.8, 1.0)
+    up = hold(t, 0.0, 0.22, 0.8, 1.0)
     shake = math.sin(TAU * 3 * seg(t, 0.2, 0.8))
-    for side in pose.arm_sides(holding=False)[-1:]:
-        pose.arms(30 * up + 12 * shake, side)
-        toward = -1 if side == "left" else 1
+    sides = pose.free_sides()[-1:]
+    if not sides:
+        if pose.of("arm"):
+            pose.notes.append("wave: both hands are full, so no arm is raised")
+        sides = [None]
+    for side in sides:
+        for p in pose.of("arm", side) if side else []:
+            pose.parts[p["name"]].add(angle=pose.raised(p) * up + WAG * shake * up)
+        toward = {"left": -1, "right": 1}.get(side, 1)
         pose.move("head", angle=4 * toward * up)
         pose.move("hat", angle=1.5 * toward * wave(seg(t, 0.1, 0.9) * 3, 0.1) * up)
         pose.move("body", angle=1.4 * toward * up)
@@ -232,7 +319,7 @@ def wave_hand(pose, t):
 def cast(pose, t):
     wind = bump(t, 0.0, 0.3)
     up = hold(t, 0.2, 0.4, 0.72, 0.96)
-    for side in pose.arm_sides(holding=True)[:1]:
+    for side in pose.casting_side():
         pose.arms(-6 * wind + 20 * up, side)
     pose.root.add(sy=1 - 0.05 * wind + 0.025 * up, sx=1 + 0.03 * wind - 0.012 * up)
     pose.move("head", dy=-0.006 * up)
@@ -249,6 +336,48 @@ def cast(pose, t):
             pose.particles.append({"kind": "star", "from": "glow", "dx": math.cos(a) * r,
                                    "dy": math.sin(a) * r - 0.06 * spread, "size": 0.028 + 0.012 * (k % 3),
                                    "alpha": fade, "angle": 40 * spread + 17 * k})
+
+
+def _striking(pose):
+    return [p["name"] for side in pose.casting_side() for p in pose.of("arm", side)]
+
+
+def attack(pose, t):
+    """Wind up, strike, follow through: the weapon arm, what it holds and the body behind the blow."""
+    side = (pose.casting_side() or [None])[0]
+    d = pose.forward
+    toward = d or (-1 if side == "left" else 1)            # which way the blow goes on screen
+    wind = keys(t, (0.0, 0.0), (0.28, 1.0), (0.36, 1.0), (0.48, 0.0))
+    hit = keys(t, (0.36, 0.0), (0.48, 1.0), (0.66, 0.85), (0.96, 0.0))
+    if side:
+        arms = {p["name"] for p in pose.of("arm", side)}
+        held = [p for p in pose.of("item") if p["parent"] in arms]
+        stands = pose.stands(held[0], toward) if held else 1
+        if stands > 0:                                      # raised and brought down
+            pose.arms(42 * wind - 30 * hit, side)
+        else:                                               # drawn back and swung up through
+            lead = 1 if side == ("right" if toward > 0 else "left") else -1
+            pose.arms(lead * (-20 * wind + 46 * hit), side)
+        for p in held:
+            pose.parts[p["name"]].add(angle=stands * toward * (-34 * wind + 52 * hit))
+    hop, land = bump(t, 0.34, 0.52), bump(t, 0.47, 0.66)
+    pose.move("body", angle=toward * (-6 * wind + 10 * hit), sy=1 - 0.045 * wind, sx=1 + 0.03 * wind)
+    pose.move("head", angle=toward * (3 * wind - 4 * hit), dy=0.01 * land)
+    pose.move("hat", angle=toward * (4 * wind - 6 * hit), dy=-0.02 * bump(t, 0.46, 0.7))
+    if d:
+        pose.root.add(dx=d * (-0.035 * wind + 0.11 * hit))
+    else:                                                   # front or back: toward the viewer
+        lunge = bump(t, 0.38, 0.7)
+        pose.root.add(dx=toward * 0.03 * hit, sx=1 + 0.04 * lunge, sy=1 + 0.04 * lunge)
+    pose.root.add(dy=-0.045 * hop, sy=1 - 0.06 * land, sx=1 + 0.045 * land)
+    pose.lift = 0.045 * hop
+    for p in pose.of("foot"):
+        if d and p["side"] == ("right" if d > 0 else "left"):     # the front foot steps into it
+            pose.parts[p["name"]].add(dx=d * 0.03 * hit, dy=-0.02 * hop)
+    _followers(pose, t, 12.0)
+    pose.glow = 1.8 * bump(t, 0.32, 0.8)
+    if 0.38 < t < 0.64:
+        pose.trail = (max(0.36, t - 0.13), hold(t, 0.38, 0.42, 0.5, 0.64))
 
 
 def cheer(pose, t):
@@ -366,6 +495,7 @@ class Clip:
     fps: int
     loop: bool
     does: str
+    far: object = None          # arms it swings so far that they must come off the sheet: f(pose) -> names
 
 
 CLIPS = {
@@ -375,7 +505,8 @@ CLIPS = {
     "run": Clip(run, 10, 16, True, "a faster walk with a lean"),
     "hop": Clip(hop, 16, 18, False, "crouch, small jump, soft landing"),
     "jump": Clip(jump, 20, 18, False, "a high jump with happy eyes"),
-    "wave": Clip(wave_hand, 24, 16, False, "raises the free hand and waves"),
+    "wave": Clip(wave_hand, 24, 16, False, "raises the free hand beside the head and waves", _waving),
+    "attack": Clip(attack, 24, 18, False, "winds up, strikes with the held item or a hand, follows through", _striking),
     "cast": Clip(cast, 30, 16, False, "lifts the held item, lights flare, stars burst"),
     "cheer": Clip(cheer, 26, 16, False, "arms up, two hops, stars"),
     "bow": Clip(bow, 20, 12, False, "a polite bow"),
@@ -401,5 +532,12 @@ def pose(clip, t, rig):
     if clip not in CLIPS:
         raise ValueError(f"unknown clip {clip!r}; there are: {', '.join(CLIPS)}")
     p = Pose(rig)
+    p.clip = clip
     CLIPS[clip].fn(p, t)
     return p
+
+
+def far_swings(clip, rig):
+    """The arms this clip swings far (see Clip.far)."""
+    far = CLIPS[clip].far if clip in CLIPS else None
+    return far(Pose(rig)) if far else []

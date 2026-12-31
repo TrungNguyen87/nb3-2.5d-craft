@@ -359,13 +359,14 @@ def add_glow(canvas, center, radius, colour, strength, spill=1.0):
     area[..., :3] += tint * add * np.clip(area[..., 3:4] - area[..., :3], 0, 1)
 
 
-def open_shadow(layer, figure_alpha):
+def open_shadow(layer, figure_alpha, margin=2):
     """The painted floor shadow as it would look with the figure lifted off it.
 
     Nothing was ever painted under the feet, so each hidden stretch of a row is
-    blended from the shadow on either side of it.
+    blended from the shadow on either side of it. margin: how far around the figure
+    counts as hidden; wide enough, and the dark contact under the feet goes too.
     """
-    hidden = ndimage.binary_dilation(figure_alpha > 0, iterations=2)
+    hidden = ndimage.binary_dilation(figure_alpha > 0, iterations=max(1, int(margin)))
     out = layer.astype(np.float32)
     out[..., :3] *= out[..., 3:4] / 255.0
     columns = np.arange(layer.shape[1])

@@ -3,7 +3,7 @@ name: nb3-chibi-character-craft
 description: >-
   Make a painted 3D chibi character or creature move without changing how it looks, or turn it into a
   2.5D / 3D figure. Cuts one still painting off its backdrop, rigs it like a paper puppet and animates it
-  (idle, walk, run, hop, wave, cast, sleep; blinks, glows, flames), exports WebP, GIF, MP4 or game sprite
+  (idle, walk, run, hop, wave, attack, cast, sleep; blinks, glows, flames), exports WebP, GIF, MP4 or game sprite
   sheets, or inflates it into a GLB model with a web viewer. New characters are painted with Nano Banana 3
   (NB3). Also the entry to three sister skills in skills/: walkable 2.5D scenes, props and paper-doll
   outfits. 让Q版手办立绘动起来、静态图变动画、角色走路待机挥手、做2.5D和3D手办、场景、道具、换装纸娃娃。
