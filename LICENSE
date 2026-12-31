@@ -1,18 +1,18 @@
-Dual License for nb3-pixel-character-craft
-==========================================
+Dual License for nb3-chibi-character-craft and its sister skills
+===============================================================
 
-All mannequins, pose cards, scripts, and documentation in this repository
-are 100% clean-room original works created from scratch.
+This repository holds four skills: the one in its root and the three in
+skills/. Every folder in skills/ carries a copy of this file, with the same
+split.
 
 ------------------------------------------------------------------------
-PART 1: ART ASSETS & MANNEQUINS (mannequins/, samples/) — CC0 1.0 Universal
+PART 1: SAMPLE ART — CC0 1.0 Universal
 ------------------------------------------------------------------------
 
-Exception: all pictures in docs/home/game/, in
-skills/nb3-pixel-scene-craft/samples/game/ and
-skills/nb3-pixel-paperdoll-craft/samples/in_a_game.gif show a game. Their
-pictures are NOT CC0 and not free to use: all rights reserved by the author of
-the game. They may be shown together with this repository.
+The sample pictures and the JSON files beside them in samples/: paintings,
+rigs, scene, living and wardrobe files. Also the demo pictures in docs/home/,
+which are rendered from them. The scripts in samples/chibi/source/ are code
+(Part 2).
 
 Creative Commons Legal Code — CC0 1.0 Universal
 
@@ -27,12 +27,17 @@ purposes, all without asking permission.
 Full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
 
 ------------------------------------------------------------------------
-PART 2: CODE, TOOLS, VIEWER & DOCUMENTATION (tools/, viewer/, *.md) — MIT License
+PART 2: CODE AND DOCUMENTATION — MIT License
 ------------------------------------------------------------------------
+
+Everything else: kit/, scripts/, tools/, tests/, samples/chibi/source/ and
+the Markdown files.
 
 MIT License
 
 Copyright (c) 2026 nb3-pixel-character-craft contributors
+(the pixel-art skills this repository started from)
+Copyright (c) 2026 nb3-chibi-character-craft contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -51,10 +56,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-------------------------------------------------------------------------
-PART 3: SISTER SKILLS (skills/)
-------------------------------------------------------------------------
-
-Every folder in skills/ carries its own LICENSE file with the same split:
-pictures CC0 1.0 Universal, code and documentation MIT License.

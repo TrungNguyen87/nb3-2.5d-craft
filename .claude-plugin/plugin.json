@@ -1,13 +1,13 @@
 {
-  "name": "nb3-pixel-character-craft",
-  "description": "Pixel-art skills for AI agents: characters and four-legged pets as game-ready sprite sheets, plus three sister skills for whole living isometric scenes, props / plants / small animals, and paper-doll clothes. 像素角色、场景、道具、纸娃娃，一次装齐。",
+  "name": "nb3-chibi-character-craft",
+  "description": "Skills for AI agents that make painted 3D chibi art move without repainting it: characters and 3D figures, plus three sister skills for walkable 2.5D scenes, props and paper-doll outfits. 让Q版立绘动起来：角色、3D手办、2.5D场景、道具、纸娃娃，一次装齐。",
   "author": {
     "name": "cayden970207",
     "url": "https://github.com/cayden970207"
   },
-  "homepage": "https://github.com/cayden970207/nb3-pixel-craft",
-  "repository": "https://github.com/cayden970207/nb3-pixel-craft",
+  "homepage": "https://github.com/TrungNguyen87/nb3-2.5d-craft",
+  "repository": "https://github.com/TrungNguyen87/nb3-2.5d-craft",
   "license": "MIT AND CC0-1.0",
-  "keywords": ["pixel-art", "sprite-sheet", "isometric", "walk-cycle", "scene", "props", "paper-doll", "nano-banana"],
+  "keywords": ["chibi", "2.5d", "3d", "animation", "sprite-sheet", "scene", "props", "paper-doll", "nano-banana"],
   "skills": ["./"]
 }

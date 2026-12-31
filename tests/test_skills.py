@@ -1,15 +1,20 @@
 """python3 -m unittest discover -s tests      the house rules of this repository (no key, no network, only the standard library)
 
 One folder in skills/ = one complete skill. A new skill is one more folder, one line in .claude-plugin/marketplace.json,
-one line in the table of the root SKILL.md and one in the README. These tests tell you what was forgotten."""
-import hashlib, json, re, unittest
+one line in the table of the root SKILL.md, one in the README and one in tools/sync_kit.py. These tests tell you what
+was forgotten."""
+import json, re, sys, unittest
 from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
-HOME = 'nb3-pixel-character-craft'                                       # the skill in the root keeps this name for ever: people have it installed
+sys.path.insert(0, str(ROOT / 'tools'))
+import sync_kit
+
+HOME = 'nb3-chibi-character-craft'                                       # the skill in the root keeps this name for ever: people have it installed
 SISTERS = sorted(p.parent for p in (ROOT / 'skills').glob('*/SKILL.md'))
-TEXTS = sorted(p for p in ROOT.rglob('*.md') if '.git' not in p.parts)
+# .claude holds an agent's own copies of the repository; looked at from ROOT, so a clone inside ~/.claude/skills still counts
+TEXTS = sorted(p for p in ROOT.rglob('*.md') if not {'.git', '.claude'} & set(p.relative_to(ROOT).parts))
 
 
 def front(path):
@@ -76,18 +81,19 @@ class Skills(unittest.TestCase):
             for f in [d / 'SKILL.md', *sorted((d / 'references').glob('*.md'))]:
                 t = f.read_text(encoding='utf8')
                 bad += ['%s: %s' % (f.relative_to(ROOT), p) for p in re.findall(r'\]\(((?:\.\./){2,}[^)]*)\)', t)]
-                for p in re.findall(r'(?:\$S|\$SKILL|SKILL|`)/?((?:references|scripts|kit|samples|tests|starter_scene)/[\w./-]*[\w/])', t):
+                for p in re.findall(r'(?:\$S|\$SKILL|SKILL|`)/?((?:references|scripts|kit|samples|tests)/[\w./-]*[\w/])', t):
                     if not (d / p).exists():
                         bad.append('%s: %s' % (f.relative_to(ROOT), p))
         self.assertEqual(bad, [])
 
     def test_shared_files_are_the_same(self):
-        """every skill carries its own copy, because each has to work alone. Change one, change all"""
-        seen = {}
-        for d in SISTERS:
-            for f in [*d.glob('kit/*.py'), *d.glob('scripts/*.py')]:
-                seen.setdefault(f.name, {})[str(f.relative_to(ROOT))] = hashlib.md5(f.read_bytes()).hexdigest()
-        self.assertEqual({n: v for n, v in seen.items() if len(set(v.values())) > 1}, {})
+        """every skill carries its own copy, because each has to work alone. Change the one in the root, then run
+        python3 tools/sync_kit.py"""
+        short = lambda paths: sorted({str(p.relative_to(ROOT)) for p in paths})
+        self.assertEqual(sorted(sync_kit.SKILLS), [d.name for d in SISTERS], 'every folder in skills/ has a line in sync_kit.SKILLS')
+        self.assertEqual(short(a for a, _ in sync_kit.wanted() if not a.is_file()), [], 'missing originals')
+        self.assertEqual(short(b for _, b in sync_kit.stale()), [], 'missing or old copies: run tools/sync_kit.py')
+        self.assertEqual(short(sync_kit.leftovers()), [], 'left over: run tools/sync_kit.py')
 
 
 if __name__ == '__main__':

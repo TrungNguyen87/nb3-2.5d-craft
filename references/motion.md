@@ -1,0 +1,71 @@
+# Motion and export
+
+`$S` is this skill's folder.
+
+```bash
+python3 $S/scripts/chibi.py clips
+```
+
+| Clip | Plays | What happens | Needs |
+|---|---|---|---|
+| `idle` | loop | breathes, sways the hat, blinks, glows pulse | anything |
+| `walk` | loop | strides when facing right or left, waddles when facing the camera or away | feet |
+| `run` | loop | a faster walk with a lean | feet |
+| `hop` | once | crouch, small jump, soft landing | anything |
+| `jump` | once | a high jump with happy eyes | eyes for the smile |
+| `wave` | once | raises the hand that holds nothing and waves | an arm |
+| `cast` | once | lifts the arm that holds an item, glows flare, stars burst | an arm |
+| `cheer` | once | arms up, two hops, stars | arms |
+| `bow` | once | a polite bow | a head |
+| `surprised` | once | startled jump and an exclamation mark | anything |
+| `sleep` | loop | eyes shut, slow breath, Z letters | eyes |
+| `float` | loop | hovers, wings beating | anything |
+| `sway` | loop | loose parts swing; with none, the whole thing leans | anything |
+| `pulse` | loop | lights breathe | glows |
+| `bounce` | loop | squash, spring, land | anything |
+| `spin` | loop | turns like a coin; the far side is the painting mirrored | anything |
+| `rest` | one frame | the untouched painting | anything |
+
+A clip whose parts are missing does less, not something wrong. `check` says "nothing moves" when a clip has nothing to work with.
+
+- **A wave that hardly shows:** the free arm lies across the body and takes only part of the movement. Raise its `swing` in the [rig](rigging.md#parts) toward 1 and watch what it drags.
+- **Spell stars** start at the first glow in the rig. With no glow they start at the tip of what the hand holds.
+
+## Rendering
+
+```bash
+python3 $S/scripts/chibi.py animate hero.png --clips idle,walk,wave -o anim --format webp,gif,sheet
+```
+
+`hero.png` can also be a cut-out folder.
+
+| Option | Meaning |
+|---|---|
+| `--clips` | names with commas, or `all`. Left out: `idle` |
+| `--format` | `webp` `gif` `apng` `mp4` `sheet` `frames`. Left out: `webp,sheet` |
+| `--scale` | 0.5 halves width and height |
+| `--fps` | smoother or choppier; the clip lasts as long |
+| `--frames` | number of frames at the clip's own speed, so the clip gets longer or shorter |
+| `--background` | `auto` (the painting's own backdrop), `none` (see-through) or `#rrggbb` |
+| `--shadow` | `auto` (the painted floor shadow), `soft` (a drawn oval), `none` |
+| `--no-glow` `--no-sparkles` `--no-particles` | switch an effect off |
+
+- WebP, APNG, GIF and MP4 keep the painting's backdrop, if it has one, unless you say `--background none`. Sheets and frames are always see-through.
+- GIF has hard edges and 256 colours. Show people WebP or MP4. MP4 needs ffmpeg and is never see-through.
+- Full-size files are large: several MB a clip at 1024 px. Use `--scale` for the web and keep the painting as the master.
+
+## In a game engine
+
+`--format sheet` writes `<clip>.png` (see-through frames on a grid) and `<clip>.json`:
+
+```json
+{"image": "walk.png", "clip": "walk", "frame_width": 662, "frame_height": 1000,
+ "frames": [[0, 0], [662, 0]], "fps": 14, "loop": true, "anchor": [323.0, 958.0], "scale": 1.0}
+```
+
+- `frames` holds the top-left corner of each frame, in playing order.
+- `anchor` is the point between the feet inside a frame. Put it on the ground and clips of different sizes stay in place.
+- Painted art wants **linear** filtering (not nearest) and premultiplied alpha, or edges turn dark.
+- Sheets grow with the painting: a 1024 px painting gives an `idle` sheet about 4000 px wide. Use `--scale` to stay under your engine's texture limit.
+- A game with its own floor may not want the painted shadow: `--shadow none`.
+- To walk left with a painting that faces right, flip the sprite around its anchor.

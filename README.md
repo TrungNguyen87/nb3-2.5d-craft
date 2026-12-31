@@ -1,398 +1,268 @@
-<p align="center"><img src="./docs/home/game/hero.webp" width="100%" alt="A whale swims past the great window of an aquarium hall under the sea, all in pixel art"></p>
+<p align="center"><img src="./docs/home/scene.webp" width="100%" alt="A small painted chibi with a lantern walks along a plank walkway past a cottage, a pink tree and a market stall, and back again. Sky, hills and town slide at different speeds"></p>
 
-<h1 align="center">Make a pixel-art game, even if you can't draw.</h1>
+<h1 align="center">Make a still chibi painting move.</h1>
 
-<p align="center">Tell your AI agent what you imagine. It makes the people, pets, places and clothes, ready to put into your game.</p>
+<p align="center">Skills for AI agents. Take a painted 3D-chibi picture and make it walk, give it depth, walk it through a 2.5D town, dress it and surround it with props. The painting itself is never repainted.</p>
 
-<p align="center"><a href="#start-in-three-steps"><b>Start in three steps</b></a> &nbsp;·&nbsp; <a href="#everything-it-can-do">Everything it can do</a> &nbsp;·&nbsp; <a href="#what-it-costs">What it costs</a> &nbsp;·&nbsp; <a href="#for-ai-agents">For AI agents</a> &nbsp;·&nbsp; <a href="./README.zh.md">中文</a></p>
-
----
-
-<p align="center"><img src="./docs/home/game/street.webp" width="100%" alt="People stroll along a street of small shops, past a golden statue on the corner"></p>
-
-<p align="center"><b>Build a whole street, and let people live in it.</b><br>They walk, sit down and wave. This street is from the author's own game.</p>
-
-<p align="center"><img src="./docs/home/game/greenhouse_day.webp" width="100%" alt="A glasshouse library of two floors with a garden: shelves, reading steps, a tree in the middle, a stream, flower beds"></p>
-
-<p align="center"><b>New: a place that is lovely from far, and from near.</b><br>A library in a glasshouse, with a garden. 23 seats, two floors, and you can walk everywhere. Now come closer:</p>
-
-<p align="center"><img src="./docs/home/game/greenhouse_details.webp" width="100%" alt="Ten details, four times enlarged: the entrance porch, bookshelves with wisteria, reading steps, a curved stair, a bridge over a stream, a tea bar, a long table, two flower beds, a cat asleep under the tree"></p>
-
-<p align="center"><a href="#a-place-that-is-rich-from-near"><b>How it was made</b></a></p>
-
-## You say it, you get it
-
-<table>
-<tr><td width="50%"><img src="./docs/home/say_tea.webp" width="100%" alt="A girl in a red scarf drinks tea"></td><td><b>“Let this girl sit down and drink a cup of tea.”</b><br><br>One picture, about US$0.03.</td></tr>
-<tr><td width="50%"><img src="./docs/home/say_restyle.webp" width="100%" alt="A schoolgirl becomes a neon hacker who walks"></td><td><b>“Turn her into a neon hacker, and let her walk.”</b><br><br>New clothes, new hair, same clean pixels.</td></tr>
-<tr><td width="50%"><img src="./docs/home/say_bookbox.webp" width="100%" alt="A small book box in the morning, at sunset and at night"></td><td><b>“A little book box for my street: morning, sunset, night.”</b><br><br>Made by code, free.</td></tr>
-</table>
-
-## Everything it can do
-
-<table>
-<tr>
-<td width="50%"><img src="./docs/home/characters.webp" width="100%" alt="Three characters walking"><br><a href="#1-characters"><b>1. Characters</b></a><br>Walk, run, wait, jump, and 14 everyday actions.</td>
-<td width="50%"><img src="./docs/home/pets.webp" width="100%" alt="A dog, a cat and a piglet walking"><br><a href="#2-pets"><b>2. Pets</b></a><br>Dogs, cats, piglets, foxes, or your own.</td>
-</tr>
-<tr>
-<td width="50%"><img src="./docs/home/game/park.webp" width="100%" alt="A waterfall in a park in the morning, at sunset and at night"><br><a href="#3-places"><b>3. Places</b></a><br>Morning, sunset and night, with moving water.</td>
-<td width="50%"><img src="./docs/home/game/corner.webp" width="100%" alt="A bus, a food truck, an ice-cream stall and an apple tree on a street corner"><br><a href="#4-things-plants-and-small-animals"><b>4. Things</b></a><br>Furniture, stalls, vehicles, plants, small animals.</td>
-</tr>
-<tr>
-<td width="50%"><img src="./docs/home/game/outfits.webp" width="100%" alt="One girl in ten different outfits"><br><a href="#5-paper-doll-clothes-that-change"><b>5. Paper doll</b></a><br>One body, clothes that change.</td>
-<td width="50%"><img src="./docs/home/game/cafe.webp" width="100%" alt="A full café: people sit on chairs, bar stools and a sunken sofa"><br><a href="#6-people-and-furniture"><b>6. People and furniture</b></a><br>They sit on the chair, not in the air.</td>
-</tr>
-</table>
-
-*Which pictures come with the kit? The characters, the pets and the water mill below. The street, park, café, libraries, home and outfits are screenshots of the author's own game: they show how far the same way of working can go. Their art is not in this repository.*
-
-## Start in three steps
-
-**1. Install it** in the AI agent you use (Claude Code, Cursor, Codex, Antigravity and others):
-
-```bash
-npx skills add cayden970207/nb3-pixel-craft
-```
-
-You only want a part of it? [Other ways to install](./docs/TECHNICAL.md#-installation--安装为-agent-skill)
-
-**2. Say what you want**, in your own words. Copy one of these to begin:
-
-> Use nb3-pixel-character-craft. Make a café barista with a green apron who walks in 8 directions. Tell me the price first.
-
-> Use nb3-pixel-scene-craft. Show me the water mill, then turn it into a fishing village with a bridge.
-
-> Use nb3-pixel-paperdoll-craft. Dress a figure from the samples and let it drink tea.
-
-**3. Look, correct, continue.** The agent makes one small test first. You look at it and say what is wrong. Only then does it make the rest.
-
-You need no drawing skill and no knowledge of 3D. You need an AI agent that can run programs on your computer. For painted pictures it also needs a way to Nano Banana 3: its own image tool, a key, or a web page where you save the pictures by hand.
+<p align="center"><a href="#start-in-three-steps"><b>Start in three steps</b></a> &nbsp;·&nbsp; <a href="#what-it-makes">What it makes</a> &nbsp;·&nbsp; <a href="#try-it-on-the-sample-art">Try it</a> &nbsp;·&nbsp; <a href="#how-the-look-stays-the-same-and-where-it-stops">The look and its limits</a> &nbsp;·&nbsp; <a href="#for-ai-agents">For AI agents</a> &nbsp;·&nbsp; <a href="./README.zh.md">中文</a></p>
 
 ---
+
+## What it makes
+
+| You want | Skill |
+|---|---|
+| a character or creature that moves, or a 3D figure of it | [`nb3-chibi-character-craft`](./SKILL.md) |
+| a place to walk through, or a background that moves | [`nb3-chibi-scene-craft`](./skills/nb3-chibi-scene-craft/SKILL.md) |
+| props cut from one painted sheet, that move | [`nb3-chibi-prop-craft`](./skills/nb3-chibi-prop-craft/SKILL.md) |
+| outfits on one body: hats, capes, staffs, shields | [`nb3-chibi-paperdoll-craft`](./skills/nb3-chibi-paperdoll-craft/SKILL.md) |
+
+Every picture on this page was made from the [sample art](./samples) in this repository.
 
 ## 1. Characters
 
-<p align="center"><img src="./docs/home/characters.webp" width="70%" alt="Three characters walking"></p>
+<p align="center"><img src="./docs/home/character.webp" width="100%" alt="Four panels: the still painting, then the same character walking, jumping, and lifting its lantern in a burst of stars"></p>
 
-Give a photo, a drawing or one sentence. You get one figure that looks the same in every picture and moves cleanly.
+<p align="center">Left, the painting. Then the same painting walking, jumping and casting.</p>
 
-**What a character can do**
-
-| | |
-|---|---|
-| **Move** | walk, run, stand and breathe. Seen from the side also: jump |
-| **Directions** | 8 (slanted view), 4 (from above), or left and right (from the side). The everyday actions: 2 or 4 |
-| **14 everyday actions** | sleep in bed · nap on a desk · chat · argue · cheer and jump · drink tea · eat from a bowl · snack while standing · startle · sigh · bow · wave · stretch and yawn · clap |
-| **Hold something** | a cup, a bowl or a snack in the actions that need it |
-| **Look alive** | breathing, blinking and pauses, with exact numbers |
-| **Change style** | the same body as schoolgirl, swordsman, knight, hacker, barista… |
-
-**Five sizes**
-
-| Name | One picture | The figure | Good for |
-|---|---|---|---|
-| `chibi_32` | 32 × 32 | 22–28 px tall | small, cute adventure games |
-| `cozy_48` | 48 × 48 | 33–39 px | farm and village games |
-| `studio_64` ⭐ | 64 × 64 | 54–59 px | life games. **Start here:** the actions, places, clothes and furniture are made for this size |
-| `heroic_128` | 128 × 128 | 85–91 px | fighting and tactics, much detail |
-| `side_chibi_64` | 64 × 64 | 54–58 px | games seen from the side |
-
-**Ready to start from:** 12 finished figures, in modern city, eastern fantasy and western fantasy, each in the first four sizes. You change one of them instead of starting from nothing.
-
-**Step by step**
-
-1. You say who it is, from where one looks at it, and how large it is.
-2. The agent makes **one picture** of the figure. You say yes, or what to change.
-3. It makes **one direction** walking. You look at it again.
-4. It makes the other directions. Left is the mirror of right, so you pay for 5 directions and get 8.
-5. It cuts the pictures onto a clean pixel grid, joins them to one sheet and checks feet and edges.
-6. Then the actions, one after the other.
-
-**You get:** one PNG sheet with a clear background, and a small text file that tells your game the size, the rows and where the feet are.
-
-**Cost:** first test US$0.05, a full walk in 8 directions US$0.15, one action US$0.03 to 0.05.
-
-**Say for example:** *“Use nb3-pixel-character-craft. Here is a photo of my friend. Make her a studio_64 figure who walks in 8 directions and drinks tea. Test one direction first.”*
-
-→ All rules and commands: [character skill](./SKILL.md) · [making somebody live](./references/living-motion-guide.md)
-
-## 2. Pets
-
-<p align="center"><img src="./docs/home/pets.webp" width="70%" alt="A dog, a cat and a piglet walking"></p>
+One picture on a flat backdrop is enough. The kit cuts it out, rigs it like a paper puppet and moves its own pixels.
 
 | | |
 |---|---|
-| **Ready to use** | skeletons for cat, shiba dog, teacup piglet and fox. Three painted ones to start from: shiba, calico cat, piglet |
-| **Your own animal** | seven sliders: head, length and roundness of the body, legs, muzzle, ears, tail. A corgi, a lop rabbit or a small deer takes about a second |
-| **Move** | walk on four legs in the right order, run in bounds, wait with a wagging tail |
-| **Directions** | 8 |
-| **Size** | 64 × 64, the animal 31–44 px tall: right beside a `studio_64` person |
+| **Moves** | idle, walk, run, hop, jump, wave, cast, cheer, bow, surprised, sleep, float, sway, pulse, bounce, spin |
+| **Comes alive** | blinks, glowing lights, flickering flames, sparkles, Z and ! marks |
+| **You get** | WebP, GIF, APNG or MP4 to watch; a sprite sheet with a JSON file for a game; single frames |
+| **Walking** | a stride when the painting looks to the side, a waddle when it looks at you |
 
-**Step by step:** choose the nearest animal → move the sliders → one picture to look at → one direction → the rest.
+The rig is a small text file: the parts, where each one turns, the eyes, the lights. The kit guesses a first one. The agent corrects it on a picture you can look at.
 
-**Cost:** about US$0.15 for one pet that walks in 8 directions.
+→ [Character skill](./SKILL.md) · [rigging](./references/rigging.md) · [motion](./references/motion.md) · [troubleshooting](./references/troubleshooting.md)
 
-**Say for example:** *“Use nb3-pixel-character-craft. Make my corgi: short legs, big ears, white chest. It shall walk and run in 8 directions.”*
+## 2. 3D figures
 
-**Shall it do more than walk?** Sit down, lie down, sleep, eat, be stroked, each animal in its own manner: then let Nano Banana 3 design it freely first, without a skeleton. That way pets come out rounder and livelier. Three to four pictures, about US$0.10 for one pet; the walking legs are set by a tool of the skill, without another picture. → [Lovable pets, step by step](./skills/nb3-pixel-prop-craft/references/pets.md)
+<p align="center"><img src="./docs/home/turntable.webp" width="70%" alt="Two sample figures turning a little to each side: the lantern traveller and a small brass robot"></p>
 
-Birds, fish and crabs belong to [part 4](#4-things-plants-and-small-animals), whales too.
+The same painting, pushed out into depth. You get a textured model (`.glb`) and one HTML page where you drag to turn it.
+
+- From the front it is your painting.
+- It holds for a small turn, about 30 degrees. The viewer stops at 40.
+- One picture has no real back or sides. The model is still: it does not play the clips.
+
+→ [3D from one painting](./references/relief.md)
 
 ## 3. Places
 
-<p align="center"><img src="./docs/home/game/park.webp" width="100%" alt="A waterfall in a park in the morning, at sunset and at night"></p>
+<p align="center"><img src="./docs/home/phones.webp" width="100%" alt="Three phone screens of the sample town: talking with a bunny neighbour, a postcard just caught, talking with a little robot under a mushroom house"></p>
 
-A place is more than a picture. It has light, movement and ground that people can walk on.
-
-**What a place can do**
+Painted layers, from far to near (sky, hills, town, plank walkway, front leaves), become one web page.
 
 | | |
 |---|---|
-| **Three times of day** | morning, sunset and night, each with real light and shadow. Windows and lamps light up in the evening |
-| **Water** | ponds, canals, the sea, waterfalls, foam at the shore |
-| **Wind and air** | leaves, flowers and flags move, smoke rises, petals fall |
-| **Small life** | birds, butterflies, fireflies, a heron, boats that pass |
-| **Ground to walk on** | the kit finds out where one can walk, steps and bridges included, and the way from here to there |
-| **In front and behind** | people disappear behind houses, trees and lamps, pixel by pixel |
-| **Seats** | everybody can sit down on a bench, at the right height, looking the right way |
-| **Light on people** | they become darker at night and warmer beside a lamp |
+| **Walk** | tap a plank, or hold an arrow on screen or on the keyboard |
+| **Look** | drag the sky; a Center view button brings you back |
+| **Meet** | neighbours with their own lines, a postcard that flies about, a name for each area |
+| **Moves** | water, trees, flames, lamps, smoke, clouds, banners, windmills, falling petals |
+| **Runs** | one `index.html` that opens from the file, in a wide window or on a phone screen |
 
-**What you can build with**
+A single still background can also be made to move and saved as a WebP, GIF or MP4.
 
-- **Houses:** windows, doors, shop windows, balconies, awnings, flower boxes, chimneys, ivy, four kinds of roof. The shops can show bread, cake, books, lamps, fish, fruit, flowers, wine or yarn.
-- **Street and garden:** lamps, benches, stairs, railings, stalls, bicycles, boats, laundry, strings of lights.
-- **Nature:** cliffs, grass edges, waterfalls, open sea, flower beds, trees, reeds, water lilies.
-- **30 finished things** that can be set down anywhere: lamps, benches, crates, barrels, a cart, a stall, pots, bushes, trees, rocks.
+→ [Scene skill](./skills/nb3-chibi-scene-craft/SKILL.md) · [every setting of a scene](./skills/nb3-chibi-scene-craft/references/scene.md) · [living pictures](./skills/nb3-chibi-scene-craft/references/living.md)
 
-**One finished place comes with it: Heron Mill**
+## 4. Props
 
-<p align="center"><img src="./docs/home/places.webp" width="70%" alt="A water mill from morning to night"></p>
+<p align="center"><img src="./docs/home/props.webp" width="100%" alt="A potion floats, a lantern glows, a mushroom and a treasure chest bounce, a potted plant and the bird on a signpost sway"></p>
 
-It is made by code alone, without one paid picture. You run it once, you walk about in it, and then you change it piece by piece into your own.
+Paint many objects on one sheet. The kit cuts each one out with its soft shadow, notes the point where it stands, and loops it: bounce, float, sway, spin or pulse. One prop can also become a 3D model.
 
-**Step by step**
+The glow, the swinging leaves and the bird above take a few lines of rig file each. Bounce and float need none.
 
-1. The agent starts Heron Mill, unchanged. You see that everything works.
-2. You describe your place: what is the main thing in it, what has just happened there, who lives there.
-3. It builds the shapes in grey. You look at sizes and ways.
-4. It sets in finished things, and your own if you want some.
-5. It makes one light completely. You look at it. Then the other two.
-6. It adds movement, then the ground to walk on, and tests every seat and every way.
-7. You open it in the browser and walk about.
+→ [Prop skill](./skills/nb3-chibi-prop-craft/SKILL.md) · [sheets and rig files](./skills/nb3-chibi-prop-craft/references/sheets.md)
 
-**Another way:** you already have a grey 3D model or a flat plan? Then Nano Banana 3 can paint over it, tile by tile. You get one picture in one light. This way also exchanges one single thing in a finished picture.
+## 5. Paper doll
 
-### A place that is rich from near
+<p align="center"><img src="./docs/home/outfits.webp" width="100%" alt="One chibi body walking in five outfits: bare, wizard, wanderer, guard and battlemage"></p>
 
-<p align="center"><img src="./docs/home/game/greenhouse_night.webp" width="100%" alt="The glasshouse library at night, with warm lamps inside and in the garden"></p>
+One body painting. Hats, capes, staffs, shields and clothes are painted one by one and placed with a few numbers. Every outfit gets the same clips. With nothing on, you see the body painting.
 
-Many pictures look good until you zoom in. This is the way that also holds from near:
+→ [Paper doll skill](./skills/nb3-chibi-paperdoll-craft/SKILL.md) · [the wardrobe file](./skills/nb3-chibi-paperdoll-craft/references/wardrobe.md)
 
-1. **Three sketches.** You choose one.
-2. **Space first.** Plain blocks show how large everything is, where one walks and where one sits. Doors, chairs and pots stand right before anything is painted.
-3. **One ground, piece by piece.** Floor, lawn and paths are painted in small windows. Each one sees its finished neighbour, so patterns run on.
-4. **Everything that hides people is a thing of its own:** chairs, stairs, trees, the porch. So people sit on it and walk behind it.
-5. **Small things last,** painted right on the finished shelf or table: few, large, each with a little story.
-6. **A last look at 4 times,** tile by tile: is something cut, who stands in front, is it the right size beside a person?
+## Start in three steps
 
-It needs an image model, about 40 to 85 pictures for a house with a garden (US$1 to 2). Proven on this one place so far, by day and at night.
+**1. Install it.** In Claude Code, add this repository as a plugin marketplace:
 
-→ [The whole way, with everything that went wrong](./skills/nb3-pixel-scene-craft/references/painted-windows.md)
+```text
+/plugin marketplace add TrungNguyen87/nb3-2.5d-craft
+```
 
-**You need for the first way:** Blender 5.2 (free). Heron Mill takes about ten minutes of computer time. A large place of your own is real work, for the agent as well.
+Then type `/plugin` and pick from the list. `nb3-chibi-character-craft` brings all four skills. Each of the other three brings only itself.
 
-**Cost:** the first way free, painted things of your own about US$0.03 each. Painting over a grey model about US$0.23 for a small picture (640 × 360), US$1.05 for a large one (1280 × 720), plus repairs. The rich way US$1 to 2 for a house with a garden.
+Or copy folders. This works for any agent that reads `SKILL.md` folders: use its skills folder in place of `~/.claude/skills`.
 
-**Say for example:** *“Use nb3-pixel-scene-craft. Run Heron Mill and show it to me. Then make it a seaside village with a small bridge and a tea stall, in morning, sunset and night.”*
+All four at once:
 
-→ [Scene skill](./skills/nb3-pixel-scene-craft/SKILL.md) · [all parts](./skills/nb3-pixel-scene-craft/references/kit-parts.md) · [movement](./skills/nb3-pixel-scene-craft/references/movement.md) · [ground to walk on](./skills/nb3-pixel-scene-craft/references/walkable.md)
+```bash
+git clone https://github.com/TrungNguyen87/nb3-2.5d-craft ~/.claude/skills/nb3-chibi-character-craft
+```
 
-## 4. Things, plants and small animals
+```bash
+cp -r ~/.claude/skills/nb3-chibi-character-craft/skills/nb3-chibi-* ~/.claude/skills/
+```
 
-<table><tr>
-<td width="50%"><img src="./docs/home/game/corner.webp" width="100%" alt="A bus, a food truck, an ice-cream stall and an apple tree on a street corner"></td>
-<td width="50%"><img src="./docs/home/game/home.webp" width="100%" alt="A home with a fireplace, a bathtub, rugs, a deck chair and a jukebox"></td>
-</tr></table>
+The first command gives you the character skill, with the other three inside it. The second lists each of them as a skill of its own.
 
-| You want | How it is made |
-|---|---|
-| **Furniture, stalls, vehicles, food, tools** | built as a shape by code, or painted, or both: the shape by code and the surface painted |
-| **Plants and trees** | painted, because leaves made by code look like noise when they are small |
-| **Birds, cats, crabs, penguins** | several poses drawn in one row become a loop |
-| **Fish, jellyfish, turtles, rays** | one single drawing is bent by code until it swims |
-| **Whales and dragons** | the way is described, but there is no ready tool for it |
-| **A sheet of painted things** | cut into single clean pictures |
-| **A sick picture** | blurred, pink edges, trembling, wrong size: repaired |
+Only one: clone anywhere and copy its folder. Every folder in `skills/` is complete by itself.
 
-**Everything fits together:** one camera, one size (32 pixels are one metre, a person is 57 tall), one pixel grid, thin dark outlines, light from the upper left.
+```bash
+git clone https://github.com/TrungNguyen87/nb3-2.5d-craft
+```
 
-**Step by step**
+```bash
+mkdir -p ~/.claude/skills
+```
 
-1. You say what it is and how large it is in metres.
-2. The agent builds the shape and shows it beside a person.
-3. If you like, Nano Banana 3 paints the surface. The outline stays the same.
-4. It comes back onto the pixel grid and is checked: clean edges, few colours, right size.
-5. You see it at real size, enlarged, and in your place.
+```bash
+cp -r nb3-2.5d-craft/skills/nb3-chibi-scene-craft ~/.claude/skills/
+```
 
-**Try it without a cent:** four painted poses of a duck become a walking duck, and one drawing of a koi swims. Both come with the kit.
+**2. Say what you want.** Attach your picture and say, for example:
 
-**Cost:** by code free, painted about US$0.03 a picture. One picture can hold several things.
+> Use nb3-chibi-character-craft. Make this character idle, walk and wave.
 
-**Say for example:** *“Use nb3-pixel-prop-craft. Build a wooden book box for my street, 1 metre wide, and show it to me beside a person.”*
+> Use nb3-chibi-scene-craft. Show me the sample town. Then make a seaside village in the style of this picture. Tell me first how many pictures you need.
 
-→ [Prop skill](./skills/nb3-pixel-prop-craft/SKILL.md) · [things](./skills/nb3-pixel-prop-craft/references/props.md) · [animals](./skills/nb3-pixel-prop-craft/references/animals.md)
+> Use nb3-chibi-paperdoll-craft. Paint a plain body in the style of this picture, then a wizard hat and a staff for it.
 
-## 5. Paper doll: clothes that change
+**3. Look, correct, continue.** The agent shows you the cut-out, then the rig drawn on the picture, then the animation. Say what is wrong. It changes numbers, not paint.
 
-<p align="center"><img src="./skills/nb3-pixel-paperdoll-craft/samples/in_a_game.gif" width="600" alt="A wardrobe in a game: every tap changes one piece of clothing"></p>
+**What you need:** an AI agent that can run programs on your computer. Python 3.9 or newer with numpy, scipy and Pillow. A web browser for the 3D viewer and the town. ffmpeg only for MP4. Nano Banana 3 (NB3) only when you want new art: the agent calls it, or you paint in the web and save the file where the agent says.
 
-One body, and every piece of clothing is a layer of its own. Draw a sweater once, and it fits every pair of trousers, every step and every pose.
+## Try it on the sample art
 
-**What the paper doll can do**
+No image model, no cost. Run the commands from one folder; if you have the clone already, skip the first one. The results go to `try/`.
 
-| | |
-|---|---|
-| **Layers** | face, hair, top, trousers or skirt, shoes, hat, or one complete outfit |
-| **Walk** | 8 directions, 8 pictures a step |
-| **Poses from the front** | sit · drink · read · nap · lounge · reach · wave · crouch |
-| **Poses from the back** | sit · work · reach high · bend · type · crouch · think · carry |
-| **Build an action** | poses and seconds in a row: “sit 2.4, drink 1.2, sit 3.2” is a tea break. Everybody in your game can do it at once, whatever they wear |
-| **Things in the hand** | a cup or a book, or your own. They follow the hand |
-| **Skin** | fair, tan, brown, dark |
-| **Your own body** | other proportions, or a figure you painted yourself |
+```bash
+git clone https://github.com/TrungNguyen87/nb3-2.5d-craft
+```
 
-**In the box:** the body with all 56 pictures and ten samples: a face, two hairstyles, a sweater, a T-shirt, trousers, a skirt, shoes, a cup and a book. They are plain on purpose. They show how it works, and you make your own wardrobe.
+```bash
+python3 -m pip install -r nb3-2.5d-craft/requirements.txt
+```
 
-**A new piece of clothing, step by step**
+Make the sample character walk, then watch `try/hero/walk.webp`:
 
-1. You describe it: “a cream linen shirt with rolled sleeves under a sage-green apron”.
-2. The agent orders **one picture** of it from all sides. You look at it.
-3. It orders **one large picture** with the clothes in all 56 positions.
-4. It takes the body away. What is left is the garment as a layer.
-5. It checks every row and names the ones that have to be made again.
-6. It puts the garment on the doll, with your other clothes, and lets it walk.
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py animate nb3-2.5d-craft/samples/chibi/hero.png --clips idle,walk -o try/hero
+```
 
-**Cost:** the samples free, a new piece US$0.05 (a top brings its shoes along).
+Make the 3D figure, then open `try/hero3d/hero.html` and drag:
 
-**Say for example:** *“Use nb3-pixel-paperdoll-craft. Make a cream shirt with a green apron for my NPCs. It has to fit when they walk and when they drink tea. Tell me the price first.”*
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py relief nb3-2.5d-craft/samples/chibi/hero.png -o try/hero3d --turntable 30
+```
 
-→ [Paper doll skill](./skills/nb3-pixel-paperdoll-craft/SKILL.md) · [clothes](./skills/nb3-pixel-paperdoll-craft/references/clothes.md) · [actions](./skills/nb3-pixel-paperdoll-craft/references/actions.md) · [your own body](./skills/nb3-pixel-paperdoll-craft/references/own-body.md)
+Build the town, then open `try/lanternwick/index.html`:
 
-## 6. People and furniture
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py scene build nb3-2.5d-craft/samples/scene/scene.json -o try/lanternwick
+```
 
-<table><tr>
-<td width="50%"><img src="./docs/home/game/cafe.webp" width="100%" alt="A full café: people sit on chairs, bar stools and a sunken sofa"></td>
-<td width="50%"><img src="./docs/home/game/library.webp" width="100%" alt="People read on wide wooden steps and at round tables in a library"></td>
-</tr></table>
+See the outfits side by side in `try/matrix.png`:
 
-The hardest part of a cosy game: somebody sits down, and it looks right. The kit has the measures, the drawing order and a check.
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py wardrobe matrix nb3-2.5d-craft/samples/wardrobe/wardrobe.json -o try/matrix.png
+```
 
-**What fits together**
+Cut the prop sheet, look at `try/props/preview.png`, then make the props move and watch `try/props/anim/`:
+
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py sheets cut nb3-2.5d-craft/samples/props/sheet.png -o try/props --names potion,lantern,mushroom,chest,plant,signpost
+```
+
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py sheets animate try/props --clips bounce,float --format webp
+```
+
+## How the look stays the same, and where it stops
+
+One rule: **a finished painting is never repainted.**
+
+1. **Cut.** The painting is lifted off its backdrop. Its floor shadow is kept apart.
+2. **Rig.** A small JSON file says which part is which, where it turns, where the eyes and lights are.
+3. **Move.** Code bends and turns those parts. The figure in each frame is made of the painting's own pixels.
+4. **Rest.** With no movement you get the painting back. The `check` command compares the two.
+
+Measured on the four sample figures: at rest the figure equals the cut-out (one pixel differs, by 1 level of 255). Laid back on its backdrop and shadow, it gives the original file again: identical inside the figure, within 2 levels on the bare backdrop, and off by at most 12 in a few pixels along the outline. These are clean pictures on pure white, the easiest case.
+
+Some things are not from the painting:
 
 | | |
 |---|---|
-| **Seven pieces by code** | stool, chair, sofa, table, bed, counter, door, each from 8 sides |
-| **Right height** | tables of measures for seat, table, counter, bed and door in four figure sizes. For the 64 size: seat 13 px, table 21, counter 25, door 58 |
-| **In front and behind** | every seat has a back layer and a front layer. The arm rest covers the leg, the back rest covers the back |
-| **Sit down and get up** | where to walk, how to turn, how long to wait, without sliding |
-| **Two on a sofa** | how much room each one needs, and who is drawn first |
-| **Cup, book, tool** | lie in the hand, and disappear behind the body when seen from the back |
-| **Counters and doors** | the keeper behind, the guest before it, and people who really go through the door |
-| **Your own chair** | one picture and two points: where one sits, where it touches the floor. You see at once a figure sitting on it |
-| **A check** | finds who floats, sinks, sits beside the seat, looks the wrong way, or stands inside a table |
+| **Drawn by code** | closed eyelids, glows, sparkles, Z and ! marks, falling petals |
+| **Filled in** | paint that was hidden: behind a held thing that moves, or behind a lifted part of a background |
 
-**Step by step**
-
-1. Place the furniture, with the plain grey figure first.
-2. Run the check until it says “all good”.
-3. Put clothes on the figure. Nothing moves.
-4. Look at it three times enlarged. The check knows places, not beauty.
-
-**Cost:** free, everything here is made by code.
-
-**Say for example:** *“Use nb3-pixel-paperdoll-craft. Here is a picture of my armchair. Fit it to my figure, let two people sit in the room, and check that nobody floats.”*
-
-→ [People and furniture, the whole guide](./skills/nb3-pixel-paperdoll-craft/references/figures-and-objects.md)
-
----
-
-## Put it into your game
+Where it stops:
 
 | | |
 |---|---|
-| **Figures, pets, clothes, things** | PNG with a clear background. Exact settings for [Godot, Unity, Phaser and RPG Maker](./references/engine-import-guide.md) |
-| **Places** | run in the browser at once. For other engines the pictures, depth and ground are plain files with a [described format](./skills/nb3-pixel-scene-craft/references/walkable.md#7-into-a-game) |
-| **All together** | `studio_64` figures, paper dolls, places, things and furniture have the same size and the same view, so they go into one game without any change |
+| **One view** | A painting has no back. Walking the other way shows it mirrored, so a lantern changes hands. |
+| **3D** | It is the painting with depth. It is right from the front and convincing only for a small turn. |
+| **Walking** | A figure painted from the front waddles. It cannot stride. |
+| **The rig** | The first guess is often wrong on painted figures: the whole head taken for a hat, no eyes, highlights taken for lights. It has to be corrected. |
+| **Pale on pale** | White hair on a white backdrop may be cut wrong. Correct it with `--keep` and `--open`, or paint on a coloured backdrop. |
+| **New art** | A picture that NB3 paints with yours as the style reference is a new picture, not yours again. It can drift. Compare before you use it. |
+| **Games** | The town page is a walk, not a game: no jumping, no collisions, no saving. |
 
 ## What it costs
 
-The kit is free. You pay only for pictures that Nano Banana 3 paints, at your own account, about US$0.025 each.
+The kit is free and runs on your computer. Cutting, rigging, animating, 3D, scenes and outfits cost nothing. Only new pictures from NB3 cost money, on your own account. The agent says how many it wants and waits for your yes.
 
-| | Pictures | About |
-|---|---|---|
-| First test of a character: design and one direction | 2 | US$0.05 |
-| Character, walks in 8 directions | 6 | US$0.15 |
-| Character, walks, runs and waits in 8 directions | 16 | US$0.40 |
-| Character seen from above, walks in 4 directions | 4 | US$0.10 |
-| Character seen from the side, one movement | 2 | US$0.05 |
-| Pet, walks in 8 directions | 6 | US$0.15 |
-| Pet, designed freely, with sitting, lying and sleeping | 3–4 | US$0.08–0.10 |
-| One everyday action | 1–2 | US$0.03–0.05 |
-| New piece of clothing | 2 | US$0.05 |
-| Painted thing | 1 | US$0.03 |
-| Place made by code, sample clothes, furniture | 0 | free |
-
-The large size `heroic_128` needs twice as many pictures for each direction. Sometimes a picture fails and has to be made again. Your agent has to tell you the price before it orders anything.
-
-## What it cannot do yet
-
-- It makes pictures and movement. It does not write the rules of your game.
-- Painted clothes can sit in the four slanting directions only.
-- The paper doll has no lying pose. A single character has one, in the action “sleep in bed”.
-- The guide figures of the 14 actions were redrawn not long ago. Since then only the tea has been painted over for real. Test one direction first with the others.
-- Seated figures were tried in the 64 size. For the other sizes the measures are calculated.
-- Three lights are proven for places outdoors. Rooms at night need more tries.
-- An image model makes mistakes. That is why there is a test first, and why you should look yourself.
+| To make | New pictures |
+|---|---|
+| your painting move | 0 |
+| a new character | 1, and 1 more for each other view |
+| a prop sheet | 1 |
+| a paper doll | 1 body, and 1 for each item |
+| a first walkable town | 8 or more: 5 layers, 2 characters, 1 postcard |
 
 ## For AI agents
-
-You are the agent that reads this for somebody? Do it like this.
 
 **1. Choose the skill, and read its `SKILL.md` completely before you start.**
 
 | The user wants | Read |
 |---|---|
-| a person, a four-legged pet, walking, running, an everyday action | [`nb3-pixel-character-craft`](./SKILL.md) |
-| a whole place, light, water, ground to walk on | [`nb3-pixel-scene-craft`](./skills/nb3-pixel-scene-craft/SKILL.md) |
-| one thing, a plant, a bird, a fish, a picture to repair | [`nb3-pixel-prop-craft`](./skills/nb3-pixel-prop-craft/SKILL.md) |
-| clothes that change, an action for everybody | [`nb3-pixel-paperdoll-craft`](./skills/nb3-pixel-paperdoll-craft/SKILL.md) |
-| people on chairs, at counters, in doors | [`figures-and-objects.md`](./skills/nb3-pixel-paperdoll-craft/references/figures-and-objects.md) |
+| a character to move, or a 3D figure of it | [`nb3-chibi-character-craft`](./SKILL.md) |
+| a place to walk through, or a still picture that moves | [`nb3-chibi-scene-craft`](./skills/nb3-chibi-scene-craft/SKILL.md) |
+| props from a painted sheet | [`nb3-chibi-prop-craft`](./skills/nb3-chibi-prop-craft/SKILL.md) |
+| outfits and gear on one body | [`nb3-chibi-paperdoll-craft`](./skills/nb3-chibi-paperdoll-craft/SKILL.md) |
 
-**2. Rules for all of them**
+**2. Rules for all of them.**
 
-- Say how many pictures you want to order and what they cost. Wait for a yes.
-- One small test first, then the rest.
-- Never write into the folder of the skill. Work in a folder of the user's project.
-- Send only pictures to the image model that the user owns or may use. Never those of another game.
-- A key stays in a file outside the project. Never print it, never commit it.
-- Never enlarge, turn or smooth a finished pixel picture. Whole pixels only.
-- Run the checks, then look at the result yourself, three times enlarged. Say what you did not check.
+- Never repaint a picture that exists.
+- Use an image model for new art only. Say how many pictures you want and wait for a yes.
+- Work in a folder of the user's project. Never write into the folder of the skill.
+- Look at every cut-out, overlay and animation yourself. `check` counts pixels only.
+- Say what you did not check.
 
-**3. The usual order for a new game**
+## Where this came from
 
-1. One character in `studio_64`, one direction, until the user likes it.
-2. The starter place, then the user's own place.
-3. The character walks about in that place.
-4. Furniture and things, then sitting down.
-5. Clothes, pets and actions for everybody.
+This repository started from the pixel-art skills of [cayden970207](https://github.com/cayden970207). Those live on in the original project, [nb3-pixel-craft](https://github.com/cayden970207/nb3-pixel-craft), under the MIT license. Go there for pixel art, and thank you.
 
-**4. Try it without a key:** the starter place, the paper doll with its samples, the duck and the koi, the furniture and all tests. The commands are in the [technical guide](./docs/TECHNICAL.md).
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Run it from the repository root. It needs no image model, key, network or browser, and takes a minute or two.
+
+Each folder in `skills/` carries its own copy of `kit/`, `scripts/` and the shared guides. Change the files in the root, then copy them across:
+
+```bash
+python3 tools/sync_kit.py
+```
+
+How the kit works, and how to add a clip or a skill: [technical notes](./docs/TECHNICAL.md).
 
 ## License
 
-Pictures are [CC0](./LICENSE): use them in your game, free, no credit needed. Code and text are MIT.
-
-Not free, only to look at, all rights reserved: the screenshots of the author's game, which are all pictures in `docs/home/game/` and `skills/nb3-pixel-scene-craft/samples/game/`, and `skills/nb3-pixel-paperdoll-craft/samples/in_a_game.gif`.
-
-*This repository used to be called `nb3-pixel-character-craft`. Old links still work, and nothing you installed has to change.*
+Code and documents are MIT. The sample art in `samples/` is CC0: use it freely. See [LICENSE](./LICENSE).

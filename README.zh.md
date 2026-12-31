@@ -1,398 +1,268 @@
-<p align="center"><img src="./docs/home/game/hero.webp" width="100%" alt="海底水族馆里，一条大鲸鱼从大圆窗后面游过"></p>
+<p align="center"><img src="./docs/home/scene.webp" width="100%" alt="一个提着灯笼的手绘 Q 版小人沿着木板路走过小屋、粉色的树和水果摊，再走回来。天空、远山和小镇以不同的速度滑动"></p>
 
-<h1 align="center">不会画画，也能做像素风游戏。</h1>
+<h1 align="center">让一张静止的 Q 版画动起来。</h1>
 
-<p align="center">把你想要的告诉 AI，它帮你做出人物、宠物、场景和衣服，直接放进你的游戏。</p>
+<p align="center">给 AI 助手用的技能。拿一张 3D Q 版风格的画，让它走起来、变出立体感、走进一个 2.5D 小镇、换衣服、配上道具。原画从不重画。</p>
 
-<p align="center"><a href="#三步开始"><b>三步开始</b></a> &nbsp;·&nbsp; <a href="#它能做的全部">它能做的全部</a> &nbsp;·&nbsp; <a href="#要花多少钱">要花多少钱</a> &nbsp;·&nbsp; <a href="#给-ai-助手看">给 AI 助手看</a> &nbsp;·&nbsp; <a href="./README.md">English</a></p>
-
----
-
-<p align="center"><img src="./docs/home/game/street.webp" width="100%" alt="人们在开满小店的街上散步，街角立着一座金色铜像"></p>
-
-<p align="center"><b>做出一整条街，让人住进去。</b><br>他们会散步、坐下、挥手。这条街来自作者自己的游戏。</p>
-
-<p align="center"><img src="./docs/home/game/greenhouse_day.webp" width="100%" alt="两层楼的温室图书馆，带一座花园：书墙、读书台阶、中间一棵大树、小溪和花圃"></p>
-
-<p align="center"><b>新：远看漂亮，近看也漂亮的场景。</b><br>一座温室里的图书馆，带花园。两层楼，23 个座位，到处都能走。来，放大看看：</p>
-
-<p align="center"><img src="./docs/home/game/greenhouse_details.webp" width="100%" alt="放大四倍的十个细节：门廊、书墙和紫藤、读书台阶、弯楼梯、小溪上的木桥、茶水台、长桌、两个花圃、树下睡着的猫"></p>
-
-<p align="center"><a href="#近看也精致的场景"><b>看它是怎么做出来的</b></a></p>
-
-## 你说一句，它就做出来
-
-<table>
-<tr><td width="50%"><img src="./docs/home/say_tea.webp" width="100%" alt="围红围巾的女孩在喝茶"></td><td><b>「让这个女孩坐下来喝杯茶。」</b><br><br>生一张图，约 US$0.03。</td></tr>
-<tr><td width="50%"><img src="./docs/home/say_restyle.webp" width="100%" alt="女学生变成会走路的霓虹黑客"></td><td><b>「把她变成霓虹黑客，还要会走路。」</b><br><br>换衣服、换发型，像素一样干净。</td></tr>
-<tr><td width="50%"><img src="./docs/home/say_bookbox.webp" width="100%" alt="早上、傍晚和夜里的小书箱"></td><td><b>「给我的街道做一个小书箱，要早、晚、夜三种光。」</b><br><br>由代码做成，免费。</td></tr>
-</table>
-
-## 它能做的全部
-
-<table>
-<tr>
-<td width="50%"><img src="./docs/home/characters.webp" width="100%" alt="三个走路的人物"><br><a href="#1-人物"><b>1. 人物</b></a><br>走、跑、等待、跳，还有 14 个日常动作。</td>
-<td width="50%"><img src="./docs/home/pets.webp" width="100%" alt="走路的狗、猫和小猪"><br><a href="#2-宠物"><b>2. 宠物</b></a><br>狗、猫、小猪、狐狸，也能做你自己的。</td>
-</tr>
-<tr>
-<td width="50%"><img src="./docs/home/game/park.webp" width="100%" alt="公园里的瀑布，早上、傍晚和夜里"><br><a href="#3-场景"><b>3. 场景</b></a><br>早晨、日落、夜晚，水会流动。</td>
-<td width="50%"><img src="./docs/home/game/corner.webp" width="100%" alt="街角的巴士、餐车、冰淇淋摊和苹果树"><br><a href="#4-道具植物和小动物"><b>4. 道具</b></a><br>家具、摊位、车、植物、小动物。</td>
-</tr>
-<tr>
-<td width="50%"><img src="./docs/home/game/outfits.webp" width="100%" alt="同一个女孩换十套衣服"><br><a href="#5-纸娃娃随时换衣服"><b>5. 纸娃娃</b></a><br>一个身体，衣服随时换。</td>
-<td width="50%"><img src="./docs/home/game/cafe.webp" width="100%" alt="坐满人的咖啡馆：椅子、吧台凳和下沉式沙发"><br><a href="#6-人和家具"><b>6. 人和家具</b></a><br>稳稳坐在椅子上，不会浮空。</td>
-</tr>
-</table>
-
-*哪些图是工具里自带的？人物、宠物和下面的水磨坊。街道、公园、咖啡馆、图书馆、家和换装，是作者自己游戏的截图，让你看看同一套做法能做到什么程度。它们的素材不在这个仓库里。*
-
-## 三步开始
-
-**1. 装进你用的 AI 助手**（Claude Code、Cursor、Codex、Antigravity 等）：
-
-```bash
-npx skills add cayden970207/nb3-pixel-craft
-```
-
-只想装其中一部分？看[其他安装方式](./docs/TECHNICAL.md#-installation--安装为-agent-skill)。
-
-**2. 用你自己的话，说出你想要的。** 可以先复制一句：
-
-> 用 nb3-pixel-character-craft，做一个穿绿围裙的咖啡师，会朝 8 个方向走路。先告诉我要花多少钱。
-
-> 用 nb3-pixel-scene-craft，先把水磨坊跑给我看，再改成有桥的渔村。
-
-> 用 nb3-pixel-paperdoll-craft，用样品衣服打扮一个人，让 TA 喝杯茶。
-
-**3. 看一眼，说哪里要改，再继续。** AI 助手会先做一个小测试。你看过、说好了，它才做剩下的。
-
-你不需要会画画，也不需要懂 3D。你需要一个能在你电脑上运行程序的 AI 助手。要画新图时，它还需要能用 Nano Banana 3：助手自带的生图工具、一把钥匙，或者你自己在网页上生图再存下来。
+<p align="center"><a href="#三步开始"><b>三步开始</b></a> &nbsp;·&nbsp; <a href="#它能做什么">它能做什么</a> &nbsp;·&nbsp; <a href="#用样品试一试">试一试</a> &nbsp;·&nbsp; <a href="#样子怎么保持不变做到哪里为止">样子和限度</a> &nbsp;·&nbsp; <a href="#给-ai-助手看">给 AI 助手看</a> &nbsp;·&nbsp; <a href="./README.md">English</a></p>
 
 ---
+
+## 它能做什么
+
+| 你想要 | 技能 |
+|---|---|
+| 让一个人物或小生物动起来，或把它做成 3D 手办 | [`nb3-chibi-character-craft`](./SKILL.md) |
+| 一个能走进去的地方，或会动的背景 | [`nb3-chibi-scene-craft`](./skills/nb3-chibi-scene-craft/SKILL.md) |
+| 从一张画好的道具表里抠出道具，让它们动 | [`nb3-chibi-prop-craft`](./skills/nb3-chibi-prop-craft/SKILL.md) |
+| 一个身体换各种装束：帽子、披风、法杖、盾牌 | [`nb3-chibi-paperdoll-craft`](./skills/nb3-chibi-paperdoll-craft/SKILL.md) |
+
+这一页上的图，全部用本仓库里的[样品画](./samples)做成。
 
 ## 1. 人物
 
-<p align="center"><img src="./docs/home/characters.webp" width="70%" alt="三个走路的人物"></p>
+<p align="center"><img src="./docs/home/character.webp" width="100%" alt="四格：静止的原画，然后是同一个角色在走路、跳起、举起灯笼放出一圈星光"></p>
 
-给一张照片、一张画，或者一句话，就能得到一个人物。每一张图里都是同一个人，动起来也干净。
+<p align="center">左边是原画。后面是同一张画在走、在跳、在施法。</p>
 
-**人物能做什么**
-
-| | |
-|---|---|
-| **移动** | 走、跑、站着呼吸。横版视角还会跳 |
-| **方向** | 8 个（斜视角）、4 个（俯视），或左右两个（横版）。日常动作是 2 个或 4 个 |
-| **14 个日常动作** | 躺床睡觉 · 趴桌小睡 · 聊天 · 吵架 · 欢呼跳跃 · 坐着喝茶 · 端碗吃饭 · 站着吃零食 · 吓一跳 · 叹气 · 鞠躬 · 挥手 · 伸懒腰打哈欠 · 拍手 |
-| **手里拿东西** | 需要的动作会拿着杯子、碗或零食 |
-| **像活的一样** | 呼吸、眨眼、停顿，都有准确的数字 |
-| **换风格** | 同一个身体，可以是女学生、剑客、骑士、黑客、咖啡师…… |
-
-**五种大小**
-
-| 名字 | 一格的大小 | 人物多高 | 适合 |
-|---|---|---|---|
-| `chibi_32` | 32 × 32 | 22–28 像素 | 小巧可爱的冒险游戏 |
-| `cozy_48` | 48 × 48 | 33–39 像素 | 农场、小镇游戏 |
-| `studio_64` ⭐ | 64 × 64 | 54–59 像素 | 生活类游戏。**建议从这里开始**：动作、场景、衣服和家具都是按这个大小做的 |
-| `heroic_128` | 128 × 128 | 85–91 像素 | 战斗、战棋，细节多 |
-| `side_chibi_64` | 64 × 64 | 54–58 像素 | 横版游戏 |
-
-**现成的起点：** 12 个做好的人物，有现代都市、东方仙侠、西方奇幻三种风格，前四种大小各一个。你拿一个来改，不用从零开始。
-
-**一步一步来**
-
-1. 你说这个人是谁、从什么角度看、要多大。
-2. AI 助手先做**一张图**给你看。你说好，或者说哪里要改。
-3. 它做**一个方向**的走路，你再看一次。
-4. 它做其他方向。左边是右边的镜像，所以只付 5 个方向的钱，就有 8 个方向。
-5. 它把图对齐到干净的像素格，拼成一整张，检查脚和边缘。
-6. 然后再加动作，一个一个来。
-
-**你会拿到：** 一张透明背景的 PNG 大图，还有一个小文件，告诉你的游戏每格多大、哪一行是哪个方向、脚在哪里。
-
-**花费：** 第一次测试 US$0.05，8 个方向走路 US$0.15，一个动作 US$0.03 到 0.05。
-
-**可以这样说：** *「用 nb3-pixel-character-craft。这是我朋友的照片，把她做成 studio_64 的人物，会朝 8 个方向走路，还会喝茶。先测试一个方向。」*
-
-→ 全部规则和命令：[人物技能](./SKILL.md) · [让人物像活的一样](./references/living-motion-guide.md)
-
-## 2. 宠物
-
-<p align="center"><img src="./docs/home/pets.webp" width="70%" alt="走路的狗、猫和小猪"></p>
+一张底色干净的图就够了。工具把它抠出来，像纸偶一样绑好骨架，挪动它自己的像素。
 
 | | |
 |---|---|
-| **现成的** | 猫、柴犬、茶杯小猪、狐狸四种骨架。其中柴犬、三花猫、小猪有画好的样子可以直接改 |
-| **你自己的动物** | 七个可以调的地方：头、身体长短、身体胖瘦、腿、嘴、耳朵、尾巴。柯基、垂耳兔、小鹿，大约一秒就调出来 |
-| **移动** | 四条腿按正确的顺序走，会蹦着跑，等待时摇尾巴 |
-| **方向** | 8 个 |
-| **大小** | 64 × 64，动物高 31–44 像素，站在 `studio_64` 的人旁边刚好 |
+| **动作** | 待机、走、跑、小跳、高跳、挥手、施法、欢呼、鞠躬、吃惊、睡觉、漂浮、摇摆、发光呼吸、弹跳、旋转 |
+| **像活的一样** | 眨眼、灯光、跳动的火焰、闪光点、Z 和 ! 符号 |
+| **你会拿到** | 用来看的 WebP、GIF、APNG 或 MP4；给游戏用的精灵表和一个 JSON 文件；单张的帧 |
+| **走路** | 画里是侧身就迈步走，正面对着你就左右摇着走 |
 
-**一步一步来：** 选最像的动物 → 调整身形 → 先看一张图 → 做一个方向 → 做剩下的。
+骨架是一个小文本文件：有哪些部件、每个绕哪里转、眼睛在哪、哪里发光。工具先猜一版，AI 助手再对着画出来的示意图改好。
 
-**花费：** 一只会朝 8 个方向走的宠物，约 US$0.15。
+→ [人物技能](./SKILL.md) · [骨架](./references/rigging.md) · [动作](./references/motion.md) · [出问题时](./references/troubleshooting.md)
 
-**可以这样说：** *「用 nb3-pixel-character-craft，做我的柯基：短腿、大耳朵、白胸口。要会朝 8 个方向走和跑。」*
+## 2. 3D 手办
 
-**不只想让它走路？** 想让它坐下、趴下、睡觉、吃东西、被摸，而且每种动物有自己的样子，就先让 Nano Banana 3 自由设计，不套骨架白模。这样的宠物更圆、更活。一只 3–4 张图，约 US$0.10；走路的腿由 skill 里的工具装上，不用再画图。→ [可爱宠物，一步一步](./skills/nb3-pixel-prop-craft/references/pets.md)（英文）
+<p align="center"><img src="./docs/home/turntable.webp" width="70%" alt="两个样品角色左右微微转动：提灯笼的旅人和黄铜小机器人"></p>
 
-鸟、鱼、螃蟹和鲸鱼，在[第 4 部分](#4-道具植物和小动物)。
+同一张画，按深浅鼓起来。你会得到一个带贴图的模型（`.glb`）和一个网页，拖动就能转。
+
+- 正面看就是你的画。
+- 只经得起小角度转动，大约 30 度。查看器最多转到 40 度。
+- 一张图没有真正的背面和侧面。模型是静止的，不会播放动作。
+
+→ [一张画做 3D](./references/relief.md)
 
 ## 3. 场景
 
-<p align="center"><img src="./docs/home/game/park.webp" width="100%" alt="公园里的瀑布，早上、傍晚和夜里"></p>
+<p align="center"><img src="./docs/home/phones.webp" width="100%" alt="样品小镇的三张手机画面：和兔子邻居说话、刚接到一张明信片、在蘑菇屋下和小机器人说话"></p>
 
-场景不只是一张图。它有光、会动，人还能在里面走。
-
-**场景能做什么**
+几层画，从远到近（天空、远山、小镇、木板路、前景叶子），拼成一个网页。
 
 | | |
 |---|---|
-| **一天三种光** | 早晨、日落、夜晚，光和影子都是真的重新算过的。到了晚上，窗户和路灯会亮 |
-| **水** | 池塘、运河、大海、瀑布，岸边有浪花 |
-| **风和空气** | 树叶、花、旗子会动，烟会升起，花瓣会飘落 |
-| **小生命** | 鸟、蝴蝶、萤火虫、苍鹭，还有经过的小船 |
-| **可以走的地面** | 自动算出哪里能走，楼梯和桥也算，还会找路 |
-| **前后遮挡** | 人走到房子、树、路灯后面，会一个像素一个像素地被挡住 |
-| **座位** | 谁都能坐到长椅上，高度对，方向也对 |
-| **人身上的光** | 晚上变暗，走到灯旁边会变暖 |
+| **走** | 点一下木板，或按住屏幕上或键盘上的方向键 |
+| **看** | 拖动天空；点 Center view 按钮回到角色 |
+| **遇见** | 各有台词的邻居、一张飞来飞去的明信片、每个区域的名字 |
+| **会动的** | 水、树、火焰、灯、烟、云、旗帜、风车、飘落的花瓣 |
+| **运行** | 一个 `index.html`，直接打开就能用，宽窗口和手机竖屏都行 |
 
-**可以用什么来搭**
+单独一张背景图也可以只让它动起来，存成 WebP、GIF 或 MP4。
 
-- **房子：** 窗、门、橱窗、阳台、遮阳篷、花箱、烟囱、爬藤，四种屋顶。店里可以摆面包、蛋糕、书、灯、鱼、水果、花、酒或毛线。
-- **街道和花园：** 路灯、长椅、楼梯、栏杆、摊位、自行车、小船、晾着的衣服、灯串。
-- **自然：** 悬崖、草边、瀑布、大海、花圃、树、芦苇、睡莲。
-- **30 件现成的东西**，随处可放：灯、长椅、木箱、木桶、推车、摊位、花盆、灌木、树、石头。
+→ [场景技能](./skills/nb3-chibi-scene-craft/SKILL.md) · [场景的全部设置](./skills/nb3-chibi-scene-craft/references/scene.md) · [会动的画](./skills/nb3-chibi-scene-craft/references/living.md)
 
-**自带一个做好的场景：Heron Mill 水磨坊**
+## 4. 道具
 
-<p align="center"><img src="./docs/home/places.webp" width="70%" alt="水磨坊从早到晚"></p>
+<p align="center"><img src="./docs/home/props.webp" width="100%" alt="药水瓶上下漂浮、灯笼发光、蘑菇和宝箱弹跳、盆栽和路牌上的小鸟轻轻摆动"></p>
 
-它全部由代码做成，没有花一张付费图。你先跑一遍、在里面走一走，再一块一块改成你自己的。
+把很多东西画在一张图上。工具一个个抠出来，带着柔和的影子，记下它站立的点，再做成循环动画：弹跳、漂浮、摇摆、旋转或发光呼吸。单个道具也能做成 3D 模型。
 
-**一步一步来**
+上图里的灯光、摆动的叶子和小鸟，各写了几行骨架文件。弹跳和漂浮不需要。
 
-1. AI 助手原样跑一遍水磨坊，你就知道一切正常。
-2. 你描述你的地方：最重要的东西是什么，刚刚发生了什么事，谁住在这里。
-3. 它先用灰色搭出形状，你看大小和路线。
-4. 它放进现成的东西，你想要的话也可以放你自己的。
-5. 它先把一种光完整做好，你看过，再做另外两种。
-6. 它加上会动的东西，再做可以走的地面，每个座位、每条路都测试。
-7. 你在浏览器里打开，走进去。
+→ [道具技能](./skills/nb3-chibi-prop-craft/SKILL.md) · [道具表和骨架文件](./skills/nb3-chibi-prop-craft/references/sheets.md)
 
-**另一条路：** 你已经有灰色的 3D 模型或平面图？那就让 Nano Banana 3 一块一块画上去，得到一张图、一种光。想在画好的图里只换一样东西，也用这条路。
+## 5. 纸娃娃换装
 
-### 近看也精致的场景
+<p align="center"><img src="./docs/home/outfits.webp" width="100%" alt="同一个 Q 版身体穿着五套装束走路：素身、巫师、旅人、卫兵、战斗法师"></p>
 
-<p align="center"><img src="./docs/home/game/greenhouse_night.webp" width="100%" alt="夜里的温室图书馆，屋里和花园都亮着暖灯"></p>
+身体只画一次。帽子、披风、法杖、盾牌和衣服一件件单独画，填几个数字摆上去。每套装束都能做同样的动作。什么都不穿时，看到的就是身体原画。
 
-很多图远看好看，一放大就糊。这条路连近看也站得住：
+→ [纸娃娃技能](./skills/nb3-chibi-paperdoll-craft/SKILL.md) · [衣柜文件](./skills/nb3-chibi-paperdoll-craft/references/wardrobe.md)
 
-1. **三张设计稿**，你挑一张。
-2. **先对空间。** 用简单方块看清楚多大、哪里走、哪里坐。门、椅子、花盆先放对，再开始画。
-3. **地面是一整块，一格一格画。** 地板、草地、小路分成小窗口画，每一格都看得到旁边画好的，花纹自然接上。
-4. **会挡住人的都单独一件：** 椅子、楼梯、树、门廊。这样人才能坐上去、走到后面。
-5. **小东西最后画，** 直接画在做好的书架和桌上：少而大，每件有一点小故事。
-6. **最后放大 4 倍，一块一块看：** 有没有被切、谁挡住谁、和人比大小对不对。
+## 三步开始
 
-这条路要用画图模型，一座房子加花园大约 40 到 85 张（US$1 到 2）。目前在这一个场景上验证过，有白天和夜晚。
+**1. 装上。** 在 Claude Code 里，把本仓库加成插件市场：
 
-→ [完整做法，连踩过的坑都写了](./skills/nb3-pixel-scene-craft/references/painted-windows.md)
+```text
+/plugin marketplace add TrungNguyen87/nb3-2.5d-craft
+```
 
-**第一条路你需要：** Blender 5.2（免费）。水磨坊大约要电脑算十分钟。自己做一个大场景，对 AI 助手来说也是一件大工程。
+然后输入 `/plugin`，从列表里选。`nb3-chibi-character-craft` 一次带上四个技能；另外三个只带自己。
 
-**花费：** 第一条路免费，要画自己的东西每件约 US$0.03。在灰模上画，小图（640 × 360）约 US$0.23，大图（1280 × 720）约 US$1.05，修补另算。近看也精致的那条路，一座房子加花园约 US$1 到 2。
+也可以直接复制文件夹。凡是能读 `SKILL.md` 文件夹的 AI 助手都行，把 `~/.claude/skills` 换成它的技能目录。
 
-**可以这样说：** *「用 nb3-pixel-scene-craft，先把 Heron Mill 跑给我看，再改成一个有小桥和茶摊的海边村子，要早、傍晚、夜三种光。」*
+四个一起装：
 
-→ [场景技能](./skills/nb3-pixel-scene-craft/SKILL.md) · [全部零件](./skills/nb3-pixel-scene-craft/references/kit-parts.md) · [会动的东西](./skills/nb3-pixel-scene-craft/references/movement.md) · [可以走的地面](./skills/nb3-pixel-scene-craft/references/walkable.md)
+```bash
+git clone https://github.com/TrungNguyen87/nb3-2.5d-craft ~/.claude/skills/nb3-chibi-character-craft
+```
 
-## 4. 道具、植物和小动物
+```bash
+cp -r ~/.claude/skills/nb3-chibi-character-craft/skills/nb3-chibi-* ~/.claude/skills/
+```
 
-<table><tr>
-<td width="50%"><img src="./docs/home/game/corner.webp" width="100%" alt="街角的巴士、餐车、冰淇淋摊和苹果树"></td>
-<td width="50%"><img src="./docs/home/game/home.webp" width="100%" alt="有壁炉、浴缸、地毯、躺椅和点唱机的家"></td>
-</tr></table>
+第一条命令装好人物技能，另外三个就在它里面。第二条把它们各自列为独立技能。
 
-| 你想要 | 怎么做 |
-|---|---|
-| **家具、摊位、车、食物、工具** | 用代码搭形状，或者用画的，或者两样一起：形状用代码，表面用画的 |
-| **植物和树** | 用画的，因为代码做的叶子缩小以后像杂点 |
-| **鸟、猫、螃蟹、企鹅** | 一排画几个姿势，连成循环动画 |
-| **鱼、水母、海龟、鳐鱼** | 只画一张，用代码让它弯起来游 |
-| **鲸鱼、龙** | 写了做法，但还没有现成的工具 |
-| **一整张画好的东西** | 切成一个一个干净的小图 |
-| **有毛病的图** | 模糊、粉边、发抖、大小不对，都能修 |
+只要一个：随便 clone 到哪里，复制它的文件夹。`skills/` 里的每个文件夹都能单独用。
 
-**放在一起都合适：** 同一个视角、同一个比例（32 像素是一米，人高 57 像素）、同一种像素格、细细的深色轮廓、光从左上来。
+```bash
+git clone https://github.com/TrungNguyen87/nb3-2.5d-craft
+```
 
-**一步一步来**
+```bash
+mkdir -p ~/.claude/skills
+```
 
-1. 你说是什么东西、几米大。
-2. AI 助手搭出形状，放在人旁边给你看。
-3. 你想要的话，再让 Nano Banana 3 画表面，轮廓不变。
-4. 图回到像素格上，检查边缘、颜色数量和大小。
-5. 你看原本大小、放大的样子，还有放进场景的样子。
+```bash
+cp -r nb3-2.5d-craft/skills/nb3-chibi-scene-craft ~/.claude/skills/
+```
 
-**一分钱不花先试：** 四个画好的鸭子姿势变成会走的鸭子，一张锦鲤图变成会游的锦鲤。两个都自带。
+**2. 说出你想要的。** 附上你的图，比如：
 
-**花费：** 代码做的免费，画的一张约 US$0.03。一张图可以放好几件东西。
+> 用 nb3-chibi-character-craft，让这个角色能待机、走路和挥手。
 
-**可以这样说：** *「用 nb3-pixel-prop-craft，给我的街道做一个木头书箱，1 米宽，放在人旁边给我看。」*
+> 用 nb3-chibi-scene-craft，先把样品小镇跑给我看，再照这张图的画风做一个海边村子。先告诉我要生几张图。
 
-→ [道具技能](./skills/nb3-pixel-prop-craft/SKILL.md) · [道具](./skills/nb3-pixel-prop-craft/references/props.md) · [小动物](./skills/nb3-pixel-prop-craft/references/animals.md)
+> 用 nb3-chibi-paperdoll-craft，照这张图的画风画一个素身体，再给它画一顶巫师帽和一根法杖。
 
-## 5. 纸娃娃：随时换衣服
+**3. 看一眼，说哪里要改，再继续。** AI 助手先给你看抠图，再看画在图上的骨架，然后是动画。哪里不对就说。它改的是数字，不是画。
 
-<p align="center"><img src="./skills/nb3-pixel-paperdoll-craft/samples/in_a_game.gif" width="600" alt="游戏里的衣柜：每点一下就换一件衣服"></p>
+**需要什么：** 一个能在你电脑上运行程序的 AI 助手。Python 3.9 或更新版本，装好 numpy、scipy、Pillow。3D 查看器和小镇用浏览器打开。只有导出 MP4 才要 ffmpeg。只有要画新图时才用 Nano Banana 3（NB3）：助手自己调用，或者你在网页上生图，存到助手指定的位置。
 
-一个身体，每件衣服都是单独的一层。毛衣只做一次，就能配每一条裤子、每一步、每一个姿势。
+## 用样品试一试
 
-**纸娃娃能做什么**
+不用生图模型，不花钱。在同一个文件夹里依次运行（已经 clone 过就跳过第一条），结果都在 `try/` 里。
 
-| | |
-|---|---|
-| **可以换的层** | 脸、头发、上衣、裤子或裙子、鞋、帽子，或者一整套 |
-| **走路** | 8 个方向，每个方向 8 张图 |
-| **正面的姿势** | 坐 · 喝 · 看书 · 打盹 · 半躺着坐 · 伸手 · 挥手 · 蹲下 |
-| **背面的姿势** | 坐 · 干活 · 够高处 · 弯腰 · 打字 · 蹲下 · 想事情 · 端东西 |
-| **自己拼动作** | 把姿势和秒数排成一行：「坐 2.4、喝 1.2、坐 3.2」就是喝茶。游戏里所有人不管穿什么，马上都会 |
-| **手里的东西** | 杯子、书，或你自己的，会跟着手走 |
-| **肤色** | 白皙、小麦、棕、深 |
-| **你自己的身体** | 换成别的身材比例，或你自己画的人 |
+```bash
+git clone https://github.com/TrungNguyen87/nb3-2.5d-craft
+```
 
-**自带什么：** 有 56 张图的身体，加上十件样品：一张脸、两个发型、毛衣、T 恤、裤子、裙子、鞋、杯子和书。样品故意做得简单，只用来看懂怎么做，衣柜由你自己来填。
+```bash
+python3 -m pip install -r nb3-2.5d-craft/requirements.txt
+```
 
-**做一件新衣服，一步一步来**
+让样品角色走起来，然后打开 `try/hero/walk.webp`：
 
-1. 你描述它：「奶油色亚麻衬衫，卷袖子，外面是灰绿色围裙」。
-2. AI 助手生**一张图**，把衣服的每一面画出来，你看一眼。
-3. 它生**一张大图**，56 个位置都穿上这件衣服。
-4. 它把身体去掉，剩下的就是衣服这一层。
-5. 它一行一行检查，说出哪几行要重做。
-6. 它把衣服穿到娃娃身上，配你的其他衣服，走给你看。
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py animate nb3-2.5d-craft/samples/chibi/hero.png --clips idle,walk -o try/hero
+```
 
-**花费：** 样品免费，一件新衣服 US$0.05（做上衣会连鞋子一起做）。
+做 3D 手办，然后打开 `try/hero3d/hero.html` 拖一拖：
 
-**可以这样说：** *「用 nb3-pixel-paperdoll-craft，给我的 NPC 做一件奶油色衬衫配绿围裙，走路和坐着喝茶都要合身。先告诉我要花多少钱。」*
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py relief nb3-2.5d-craft/samples/chibi/hero.png -o try/hero3d --turntable 30
+```
 
-→ [纸娃娃技能](./skills/nb3-pixel-paperdoll-craft/SKILL.md) · [衣服](./skills/nb3-pixel-paperdoll-craft/references/clothes.md) · [动作](./skills/nb3-pixel-paperdoll-craft/references/actions.md) · [你自己的身体](./skills/nb3-pixel-paperdoll-craft/references/own-body.md)
+生成小镇，然后打开 `try/lanternwick/index.html`：
 
-## 6. 人和家具
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py scene build nb3-2.5d-craft/samples/scene/scene.json -o try/lanternwick
+```
 
-<table><tr>
-<td width="50%"><img src="./docs/home/game/cafe.webp" width="100%" alt="坐满人的咖啡馆：椅子、吧台凳和下沉式沙发"></td>
-<td width="50%"><img src="./docs/home/game/library.webp" width="100%" alt="图书馆里，人们坐在宽木阶和圆桌旁看书"></td>
-</tr></table>
+几套装束并排放在一张图里，看 `try/matrix.png`：
 
-温馨类游戏最难的一件事：有人坐下来，而且看起来是对的。这里有尺寸、有谁先画谁后画的顺序，还有自动检查。
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py wardrobe matrix nb3-2.5d-craft/samples/wardrobe/wardrobe.json -o try/matrix.png
+```
 
-**哪些配得起来**
+切开道具表，先看 `try/props/preview.png`，再让道具动起来，看 `try/props/anim/`：
+
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py sheets cut nb3-2.5d-craft/samples/props/sheet.png -o try/props --names potion,lantern,mushroom,chest,plant,signpost
+```
+
+```bash
+python3 nb3-2.5d-craft/scripts/chibi.py sheets animate try/props --clips bounce,float --format webp
+```
+
+## 样子怎么保持不变，做到哪里为止
+
+只有一条规则：**画好的画，绝不重画。**
+
+1. **抠。** 把画从底色上取下来，地面的影子另外保存。
+2. **绑。** 一个小 JSON 文件写明哪块是什么、绕哪里转、眼睛和灯在哪。
+3. **动。** 代码把这些部件弯一弯、转一转。每一帧里的角色都是这张画自己的像素。
+4. **静。** 不动的时候就是原画。`check` 命令会比对两者。
+
+在四个样品角色上实测：静止时和抠出来的图一致（只有一个像素差 1 级，满级 255）。放回底色和影子上，又得到原文件：角色内部完全相同，空白底色处相差不超过 2 级，轮廓线上有少数像素有偏差，最大 12 级。这些是纯白底的干净图，属于最好处理的情况。
+
+有些东西不是画里的：
 
 | | |
 |---|---|
-| **七件代码做的家具** | 凳子、椅子、沙发、桌子、床、柜台、门，每件都有 8 个方向 |
-| **正确的高度** | 座位、桌子、柜台、床和门的尺寸表，四种人物大小都有。64 的人：座位 13 像素，桌子 21，柜台 25，门 58 |
-| **前后遮挡** | 每个座位分成后面一层和前面一层。扶手会挡住腿，靠背会挡住背 |
-| **坐下和起身** | 先走到哪里、怎么转身、停多久，不会滑过去 |
-| **两个人坐沙发** | 每个人要多少位置，先画谁 |
-| **杯子、书、工具** | 拿在手里；从背后看，会被身体挡住 |
-| **柜台和门** | 店员在后，客人在前；人真的从门里走过 |
-| **你自己的椅子** | 一张图加两个点：坐在哪里、哪里碰到地面。马上看到有人坐上去的样子 |
-| **自动检查** | 找出谁浮空、谁陷下去、谁坐歪了、谁朝错方向、谁站进了桌子里 |
+| **代码画的** | 闭眼时的眼皮、光晕、闪光点、Z 和 ! 符号、飘落的花瓣 |
+| **补出来的** | 原来被挡住的地方：手里会动的东西后面，或背景里被抬起的部分后面 |
 
-**一步一步来**
-
-1. 先放家具，用简单的灰色白模试坐。
-2. 一直检查到显示 “all good”。
-3. 给人穿上衣服，位置都不会变。
-4. 放大三倍自己看一遍。检查只懂位置，不懂好不好看。
-
-**花费：** 免费，这里全部由代码做成。
-
-**可以这样说：** *「用 nb3-pixel-paperdoll-craft，这是我的扶手椅的图。帮我配合我的人物，让两个人坐在房间里，检查有没有人浮空。」*
-
-→ [人和家具，完整说明](./skills/nb3-pixel-paperdoll-craft/references/figures-and-objects.md)
-
----
-
-## 放进你的游戏
+做不到的地方：
 
 | | |
 |---|---|
-| **人物、宠物、衣服、道具** | 透明背景的 PNG。[Godot、Unity、Phaser 和 RPG Maker](./references/engine-import-guide.md) 都有准确的设置 |
-| **场景** | 在浏览器里马上能跑。用别的引擎，图、深度和地面都是普通文件，[格式写清楚了](./skills/nb3-pixel-scene-craft/references/walkable.md#7-into-a-game) |
-| **全部放在一起** | `studio_64` 人物、纸娃娃、场景、道具和家具，大小和视角都一样，不用改就能放进同一个游戏 |
+| **只有一个视角** | 一张画没有背面。往反方向走时是镜像，灯笼会换到另一只手。 |
+| **3D** | 只是给画加了深浅。正面准确，只经得起小角度转动。 |
+| **走路** | 正面画的角色只能左右摇着走，迈不开步。 |
+| **骨架** | 在手绘手办上，自动猜的第一版常常不对：整个头被当成帽子、找不到眼睛、高光被当成灯。需要改。 |
+| **浅色配浅底** | 白底上的白头发可能抠错。用 `--keep` 和 `--open` 修，或者换有颜色的底重画。 |
+| **新画的图** | NB3 参照你的画风画出的是一张新图，不是原来那张，可能走样。用之前先对比。 |
+| **游戏** | 小镇网页只能走动，不是游戏：没有跳跃、碰撞和存档。 |
 
 ## 要花多少钱
 
-工具免费。只有 Nano Banana 3 画的图要付钱，用的是你自己的账号，每张约 US$0.025。
+工具免费，在你自己的电脑上运行。抠图、绑骨架、动画、3D、场景和换装都不花钱。只有 NB3 生的新图要付费，走你自己的账号。AI 助手必须先说要几张，等你点头。
 
-| | 几张图 | 大约 |
-|---|---|---|
-| 人物第一次测试：样子加一个方向 | 2 | US$0.05 |
-| 人物，8 个方向走路 | 6 | US$0.15 |
-| 人物，8 个方向走、跑、等待 | 16 | US$0.40 |
-| 俯视人物，4 个方向走路 | 4 | US$0.10 |
-| 横版人物，一种动作 | 2 | US$0.05 |
-| 宠物，8 个方向走路 | 6 | US$0.15 |
-| 宠物，自由设计，会坐、趴、睡 | 3–4 | US$0.08–0.10 |
-| 一个日常动作 | 1–2 | US$0.03–0.05 |
-| 一件新衣服 | 2 | US$0.05 |
-| 一件画的道具 | 1 | US$0.03 |
-| 代码做的场景、样品衣服、家具 | 0 | 免费 |
-
-最大的 `heroic_128`，每个方向要多一倍的图。有时候一张图会失败，要重做。AI 助手必须先告诉你价钱，才能下单。
-
-## 现在还做不到的
-
-- 它做的是画面和动作，不帮你写游戏规则。
-- 画出来的衣服，坐下时只有四个斜的方向。
-- 纸娃娃没有躺下的姿势。单个人物有，就是「躺床睡觉」那个动作。
-- 14 个动作的白模不久前重画过，之后只有喝茶真的生过图。其他动作请先测试一个方向。
-- 坐着的人只在 64 的大小试过，其他大小的尺寸是算出来的。
-- 三种光在户外场景已经证明可行，室内的夜晚要多试几次。
-- 生图模型会出错。所以要先做测试，也所以你要自己看一眼。
+| 要做的事 | 新图张数 |
+|---|---|
+| 让你现有的画动起来 | 0 |
+| 一个新角色 | 1 张，每多一个视角加 1 张 |
+| 一张道具表 | 1 |
+| 一套纸娃娃 | 身体 1 张，每件东西 1 张 |
+| 第一个可走动的小镇 | 8 张以上：5 层、2 个角色、1 张明信片 |
 
 ## 给 AI 助手看
-
-你是替别人读这一页的 AI 助手？请这样做。
 
 **1. 选对技能，开始之前先把它的 `SKILL.md` 完整读完。**
 
 | 用户想要 | 读这个 |
 |---|---|
-| 人、四条腿的宠物、走、跑、日常动作 | [`nb3-pixel-character-craft`](./SKILL.md) |
-| 整个地方、光、水、可以走的地面 | [`nb3-pixel-scene-craft`](./skills/nb3-pixel-scene-craft/SKILL.md) |
-| 一件东西、植物、鸟、鱼、要修的图 | [`nb3-pixel-prop-craft`](./skills/nb3-pixel-prop-craft/SKILL.md) |
-| 换衣服、所有人共用的动作 | [`nb3-pixel-paperdoll-craft`](./skills/nb3-pixel-paperdoll-craft/SKILL.md) |
-| 人坐椅子、站柜台、走过门 | [`figures-and-objects.md`](./skills/nb3-pixel-paperdoll-craft/references/figures-and-objects.md) |
+| 让一个角色动起来，或做成 3D 手办 | [`nb3-chibi-character-craft`](./SKILL.md) |
+| 能走进去的地方，或会动的静态图 | [`nb3-chibi-scene-craft`](./skills/nb3-chibi-scene-craft/SKILL.md) |
+| 从画好的道具表里取道具 | [`nb3-chibi-prop-craft`](./skills/nb3-chibi-prop-craft/SKILL.md) |
+| 一个身体换衣服和装备 | [`nb3-chibi-paperdoll-craft`](./skills/nb3-chibi-paperdoll-craft/SKILL.md) |
 
 **2. 每个技能都要守的规则**
 
-- 先说要生几张图、花多少钱，等用户说好。
-- 先做一个小测试，再做剩下的。
-- 不要写进技能自己的文件夹，在用户的项目里另开一个。
-- 只把用户自己的、或可以使用的图交给生图模型，绝不用别的游戏的图。
-- 钥匙放在项目外面的文件里，不显示，不提交。
-- 做好的像素图不放大、不旋转、不模糊，只移动整个像素。
-- 先跑检查，再放大三倍自己看。没检查的地方要说出来。
+- 已经画好的图，绝不重画。
+- 生图模型只用来画新东西。先说要几张，等用户说好。
+- 在用户项目里另开文件夹干活，绝不写进技能自己的文件夹。
+- 每张抠图、示意图和动画都要自己看一遍。`check` 只会数像素。
+- 没检查的地方要说出来。
 
-**3. 做一个新游戏，通常的顺序**
+## 从哪里来
 
-1. 一个 `studio_64` 人物，一个方向，做到用户喜欢为止。
-2. 先跑自带的场景，再做用户自己的场景。
-3. 让人物在那个场景里走。
-4. 加家具和道具，再让人坐下。
-5. 加衣服、宠物，还有所有人共用的动作。
+这个仓库是从 [cayden970207](https://github.com/cayden970207) 的像素画技能改过来的。像素画版本仍在原项目 [nb3-pixel-craft](https://github.com/cayden970207/nb3-pixel-craft) 里，MIT 授权。想做像素风请去那里，并向原作者致谢。
 
-**4. 没有钥匙也能试：** 自带的场景、纸娃娃和样品、鸭子和锦鲤、家具，还有全部测试。命令在[技术说明](./docs/TECHNICAL.md)里。
+## 测试
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+在仓库根目录运行。不需要生图模型、密钥、网络和浏览器，一两分钟跑完。
+
+`skills/` 里每个文件夹都带着自己那份 `kit/`、`scripts/` 和共用说明。改根目录里的文件，再同步过去：
+
+```bash
+python3 tools/sync_kit.py
+```
+
+工具包的工作原理，以及怎样加一个动作或一个技能：见[技术说明](./docs/TECHNICAL.md)（英文）。
 
 ## 授权
 
-图片是 [CC0](./LICENSE)：可以免费用在你的游戏里，不用署名。代码和文字是 MIT。
-
-不能拿去用、只供观看、保留所有权利的，是作者游戏的截图：`docs/home/game/` 和 `skills/nb3-pixel-scene-craft/samples/game/` 里的全部图片，和 `skills/nb3-pixel-paperdoll-craft/samples/in_a_game.gif`。
-
-*这个仓库以前叫 `nb3-pixel-character-craft`。旧链接照样能用，已经装好的不用重装。*
+代码和文字是 MIT。`samples/` 里的样品画是 CC0，可随意使用。详见 [LICENSE](./LICENSE)。

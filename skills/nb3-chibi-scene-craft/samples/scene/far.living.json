@@ -1,0 +1,10 @@
+// The loose islets bob. Coordinates are pixels of far.png.
+// Each floats in clear sky, so nothing has to be filled in behind it.
+{
+ "size": [2000, 540],
+ "regions": [
+  {"name": "islet_left", "kind": "float", "box": [470, 19, 109, 147]},
+  {"name": "islet_middle", "kind": "float", "box": [1125, 10, 120, 178], "speed": -1},
+  {"name": "islet_small", "kind": "float", "box": [1587, 74, 85, 70]}
+ ]
+}

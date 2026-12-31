@@ -1,9 +1,28 @@
-# Local debug / intermediate raw NB3 generations (keep GitHub repo lean)
-scratch_qc/
-samples/*/raw/
+# What the commands write when you try them in this repository (work for a person goes in their own project)
+/try/
+/anim/
+/sample_anim/
+/check/
+/cut/
+/relief/
+/scene_build/
+/*_cutout/
+/*_relief/
+/*_props/
+/scene_preview.png
+/matrix.png
+/matrix.webp
+/*_place.png
+/*_living.png
+*_overlay.png
+*_overlay_crop.png
 
-# Python & OS clutter
+# Python, editor and OS clutter
 __pycache__/
 *.py[cod]
+.venv/
 .DS_Store
 *.swp
+
+# An agent's local folder (settings, working copies)
+.claude/

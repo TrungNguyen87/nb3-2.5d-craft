@@ -1,0 +1,51 @@
+# When something looks wrong
+
+Look first. `$S` is this skill's folder.
+
+```bash
+python3 $S/scripts/chibi.py cutout hero.png -o cut/hero
+```
+
+It writes `cut/hero/preview.png`: the cut-out on light and on dark.
+
+## The cut-out
+
+| You see | Why | Fix |
+|---|---|---|
+| a patch of backdrop left between an arm and the body, inside a strap or a lightning arc | the gap was taken for pale paint | `--open X,Y` with a point inside the patch |
+| part of white hair, a white sleeve or a highlight is missing | pale paint on a pale backdrop | `--keep X,Y` on the missing paint. A point gives back only what is near it (within about 2% of the longer side), so name several. If a large pale area will not stay, ask for a new painting on a coloured backdrop |
+| the bottom of a pale grey thing near the feet is shaved off | it was taken for floor shadow | `--keep X,Y` on it |
+| a pale fringe on dark backgrounds | a soft edge against white | zoom in; if it matters, ask for a new painting on a colour the character does not wear |
+| a `"warning"` that the border is not plain; scenery left in the cut-out | the kit cuts flat backdrops only | get the painting on a plain backdrop, or a transparent PNG |
+| the wrong colour was taken for the backdrop | the picture reaches its own edges | `--bg "#ff00ff"` with the real colour |
+| flat line art with soft glows, or a render, is cut badly | the wrong method was guessed | `--method drawn` for line art, `--method studio` for renders |
+
+Give these options to `cutout`, then hand the folder to the other commands:
+
+```bash
+python3 $S/scripts/chibi.py cutout hero.png -o cut/hero --open 512,300
+```
+
+```bash
+python3 $S/scripts/chibi.py animate cut/hero --clips idle
+```
+
+The folder's rig is `cut/hero/rig.json`; cutting again keeps it. If you made the rig beside the picture, add `--rig hero.rig.json`. A `figure.png` that you touched up by hand is used as it is.
+
+## Rig and motion
+
+| You see | Why | Fix |
+|---|---|---|
+| eyes never shut | no eyes in the rig | add `eyes` ([rigging](rigging.md#the-fields)) |
+| the face slides or tilts apart from the head | the face is inside the `hat` part | move the hat's edge up to the brim; give the head the face |
+| a hole or smear where a held thing was | it covered the body | trace it more tightly, or remove the `item` part so it bends with its arm. `check` names the place and writes `check/holes.png` |
+| a weapon breaks in two, a hand leaves the hilt | two hands on one thing | remove the arm parts, or put arms and weapon in one part |
+| a wave hardly shows | the arm lies across the body | raise its `swing` toward 1 |
+| a swinging arm drags the belt or the coat | too much `swing` | lower it, or trace the arm more tightly |
+| a fingertip or a tassel stays behind | it is outside every polygon | widen the polygon |
+| a blade or a face ripples | an `fx` polygon covers more than the flame | shrink it; lower `strength` |
+| a grey smudge around a glow | the glow spills onto a white backdrop | set that glow's `spill` to 0.1 |
+| spell stars start in the wrong place | they start at the first glow in the list | put the right glow first |
+| the character waddles in a side-scroller | `facing` is `camera` or `away` | set `"facing"` to `"right"` or `"left"` in the rig |
+| "the figure reaches the edge of the canvas" | a part swings much too far: a pivot away from its joint, or a very large `swing` | correct the rig; `--scale` does not help |
+| "was made for a ... picture" | the rig belongs to a picture of another size | use that picture, or make the rig again with `--force` |

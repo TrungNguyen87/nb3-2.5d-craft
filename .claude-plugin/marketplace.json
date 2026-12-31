@@ -1,37 +1,37 @@
 {
-  "name": "nb3-pixel-craft",
+  "name": "nb3-chibi-craft",
   "owner": {
     "name": "cayden970207",
     "url": "https://github.com/cayden970207"
   },
-  "description": "Pixel-art skills for AI agents: characters and pets, whole living isometric scenes, props / plants / small animals, and paper-doll clothes. Take all four or one.",
+  "description": "Skills for AI agents that make painted 3D chibi art move without repainting it: characters and 3D figures, walkable 2.5D scenes, props and paper-doll outfits. Take all four or one.",
   "plugins": [
     {
-      "name": "nb3-pixel-character-craft",
-      "description": "ALL FOUR skills: characters and pets as game-ready sprite sheets, with scenes, props and paper dolls next door. 四个像素技能一次装齐。",
+      "name": "nb3-chibi-character-craft",
+      "description": "ALL FOUR skills: a painted chibi walks, waves and casts from its own painting or becomes a 3D figure (GLB model and web viewer); the scene, prop and paper-doll skills come with it. 四个Q版技能一次装齐。",
       "source": "./",
-      "keywords": ["pixel-art", "character", "sprite-sheet", "walk-cycle", "nano-banana"]
+      "keywords": ["chibi", "character", "animation", "3d", "sprite-sheet", "nano-banana"]
     },
     {
-      "name": "nb3-pixel-scene-craft",
-      "description": "Only scenes: whole isometric places from a 3D model built in code to living pixel art. Morning, sunset and night really relit, moving water, ground to walk on; plus the painted 5.25x tile road. 只装像素场景。",
-      "source": "./skills/nb3-pixel-scene-craft",
-      "homepage": "https://github.com/cayden970207/nb3-pixel-craft/tree/main/skills/nb3-pixel-scene-craft",
-      "keywords": ["pixel-art", "isometric", "scene", "blender", "day-night"]
+      "name": "nb3-chibi-scene-craft",
+      "description": "Only scenes: painted layers become a 2.5D side-view town you can walk, with parallax, neighbours and a flying postcard; a still background gets moving water, leaves, flames and clouds. 只装2.5D场景。",
+      "source": "./skills/nb3-chibi-scene-craft",
+      "homepage": "https://github.com/TrungNguyen87/nb3-2.5d-craft/tree/main/skills/nb3-chibi-scene-craft",
+      "keywords": ["chibi", "2.5d", "scene", "parallax", "side-scroller", "animation"]
     },
     {
-      "name": "nb3-pixel-prop-craft",
-      "description": "Only single things: props, furniture, plants, birds and fish, built in Blender or painted and brought back to the pixel grid, with checks for size, rims and loops. 只装道具、植物、小动物。",
-      "source": "./skills/nb3-pixel-prop-craft",
-      "homepage": "https://github.com/cayden970207/nb3-pixel-craft/tree/main/skills/nb3-pixel-prop-craft",
-      "keywords": ["pixel-art", "props", "furniture", "animals", "blender"]
+      "name": "nb3-chibi-prop-craft",
+      "description": "Only props: a painted sheet of objects cut into transparent pieces with soft shadows and floor anchors, looped (bounce, float, sway, spin, pulse) or given depth as a 3D model. 只装道具。",
+      "source": "./skills/nb3-chibi-prop-craft",
+      "homepage": "https://github.com/TrungNguyen87/nb3-2.5d-craft/tree/main/skills/nb3-chibi-prop-craft",
+      "keywords": ["chibi", "props", "game-assets", "cutout", "animation", "3d"]
     },
     {
-      "name": "nb3-pixel-paperdoll-craft",
-      "description": "Only the paper doll: one body for a whole cast, with clothes, hair and hats as layers that walk, sit and work in every pose. 只装纸娃娃换装。",
-      "source": "./skills/nb3-pixel-paperdoll-craft",
-      "homepage": "https://github.com/cayden970207/nb3-pixel-craft/tree/main/skills/nb3-pixel-paperdoll-craft",
-      "keywords": ["pixel-art", "paper-doll", "outfit", "character", "layers"]
+      "name": "nb3-chibi-paperdoll-craft",
+      "description": "Only the paper doll: one painted body, hats, clothes and held items painted one by one and placed with a few numbers, every outfit moving with the same clips. 只装纸娃娃换装。",
+      "source": "./skills/nb3-chibi-paperdoll-craft",
+      "homepage": "https://github.com/TrungNguyen87/nb3-2.5d-craft/tree/main/skills/nb3-chibi-paperdoll-craft",
+      "keywords": ["chibi", "paper-doll", "outfit", "character", "layers"]
     }
   ]
 }

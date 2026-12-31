@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__TITLE__</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: __COLOUR__; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none;
+           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas:active { cursor: grabbing; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center;
+         gap: 8px; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); pointer-events: none; }
+  button { pointer-events: auto; font: 14px/1.2 system-ui, sans-serif; min-height: 40px; padding: 0 16px;
+           border-radius: 20px; border: 1px solid rgba(0, 0, 0, .14); background: rgba(255, 255, 255, .86);
+           color: #24242c; cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, .10); }
+  button[aria-pressed="true"] { background: #2d2d38; color: #fff; }
+  #note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px;
+          font: 16px/1.5 system-ui, sans-serif; color: #24242c; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view: drag to turn, arrow keys turn, 0 resets"></canvas>
+<div id="bar">
+  <button id="idle" aria-pressed="true">Idle motion</button>
+  <button id="spin" aria-pressed="false">Free spin</button>
+  <button id="floor" aria-pressed="true">Shadow</button>
+  <button id="reset">Reset view</button>
+</div>
+<div id="note"></div>
+<script>
+"use strict";
+(function () {
+  var SCENE = __SCENE__;
+  var MODEL = "__MODEL__";
+  var canvas = document.getElementById("view"), bar = document.getElementById("bar");
+
+  function fail(message) {
+    var note = document.getElementById("note");
+    note.textContent = message;
+    note.style.display = "flex";
+    bar.style.display = "none";
+  }
+
+  // #yaw=30&pitch=5&idle=0&ui=0&fit=picture opens a chosen view (handy for links and screenshots)
+  function options() {
+    var out = {};
+    location.hash.slice(1).split("&").forEach(function (pair) {
+      var at = pair.split("=");
+      if (at[0]) out[at[0]] = at.length > 1 ? decodeURIComponent(at[1]) : "1";
+    });
+    return out;
+  }
+
+  var settings = { antialias: true, alpha: false, premultipliedAlpha: true };
+  var gl = canvas.getContext("webgl2", settings), modern = !!gl;
+  if (!gl) gl = canvas.getContext("webgl", settings) || canvas.getContext("experimental-webgl", settings);
+  if (!gl) { fail("This browser cannot show 3D: WebGL is off or not supported."); return; }
+
+  // ---------------------------------------------------------------- the model
+  function decode(text) {
+    var raw = atob(text), out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  function parse(glb) {
+    var head = new DataView(glb.buffer), length = head.getUint32(12, true);
+    var doc = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + length)));
+    var start = 20 + length + 8;
+    function view(index) {
+      var v = doc.bufferViews[index];
+      return glb.slice(start + (v.byteOffset || 0), start + (v.byteOffset || 0) + v.byteLength);
+    }
+    function array(index) {
+      var a = doc.accessors[index], bytes = view(a.bufferView);
+      var Type = a.componentType === 5126 ? Float32Array : a.componentType === 5125 ? Uint32Array : Uint16Array;
+      return new Type(bytes.buffer, 0, bytes.byteLength / Type.BYTES_PER_ELEMENT);
+    }
+    var primitives = doc.meshes[0].primitives;
+    return {
+      positions: array(primitives[0].attributes.POSITION),
+      uvs: array(primitives[0].attributes.TEXCOORD_0),
+      groups: primitives.map(function (p) {
+        return { soft: doc.materials[p.material].alphaMode === "BLEND", indices: array(p.indices) };
+      }),
+      image: new Blob([view(doc.images[0].bufferView)], { type: "image/png" })
+    };
+  }
+
+  function load(source) {
+    return new Promise(function (done, broken) {
+      var image = new Image();
+      image.onload = function () { done(image); };
+      image.onerror = function () { broken(new Error("an embedded picture could not be read")); };
+      image.src = source;
+    });
+  }
+
+  var model = parse(decode(MODEL));
+  if (model.groups.some(function (g) { return g.indices instanceof Uint32Array; }) && !modern &&
+      !gl.getExtension("OES_element_index_uint")) { fail("This browser is too old for this model."); return; }
+
+  // ---------------------------------------------------------------- shaders
+  var precise = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n" +
+                "#else\nprecision mediump float;\n#endif\n";
+  function program(vertex, fragment) {
+    var p = gl.createProgram();
+    [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, precise + fragment]].forEach(function (pair) {
+      var s = gl.createShader(pair[0]);
+      gl.shaderSource(s, pair[1]);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    });
+    gl.bindAttribLocation(p, 0, "p");
+    gl.bindAttribLocation(p, 1, "t");
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    var u = {};
+    for (var i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+      var name = gl.getActiveUniform(p, i).name;
+      u[name] = gl.getUniformLocation(p, name);
+    }
+    return { id: p, u: u };
+  }
+
+  // the figure: turned about its pivot, then straight onto the screen (no perspective)
+  var figure = program(
+    "attribute vec3 p; attribute vec2 t; uniform mat3 turn; uniform vec3 pivot; uniform vec4 place; " +
+    "uniform vec2 breath; varying vec2 v; void main() { vec3 q = turn * (p - pivot) + pivot; " +
+    "gl_Position = vec4(q.x * breath.x * place.x + place.z, q.y * breath.y * place.y + place.w," +
+    "                   -0.25 * q.z, 1.0);" +
+    " v = t; }",
+    "uniform sampler2D sheet; varying vec2 v; void main() { vec4 c = texture2D(sheet, v); " +
+    "if (c.a < 0.004) discard; gl_FragColor = c; }");
+  // flat rectangles given in picture pixels: the backdrop and the floor shadow
+  var flat = program(
+    "attribute vec2 p; uniform vec4 rect; uniform vec4 place; varying vec2 v; void main() { " +
+    "vec2 q = mix(rect.xy, rect.zw, p); gl_Position = vec4(q * place.xy + place.zw, 0.0, 1.0); v = p; }",
+    "uniform sampler2D sheet; uniform vec4 window; uniform float strength; varying vec2 v; " +
+    "void main() { gl_FragColor = texture2D(sheet, v * window.xy + window.zw) * strength; }");
+
+  function buffer(data, target) {
+    var b = gl.createBuffer();
+    gl.bindBuffer(target || gl.ARRAY_BUFFER, b);
+    gl.bufferData(target || gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    return b;
+  }
+
+  function texture(image, mipmaps) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    if (mipmaps) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      var sharper = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (sharper) gl.texParameterf(gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    }
+    return t;
+  }
+
+  function reversed(indices) {          // the same triangles, last first: the order for a view from behind
+    var out = new indices.constructor(indices.length);
+    for (var i = 0; i < indices.length; i += 3) out.set(indices.subarray(i, i + 3), indices.length - 3 - i);
+    return out;
+  }
+
+  // ---------------------------------------------------------------- state
+  var limit = SCENE.limit, TILT = 12;
+  var yaw = 0, pitch = 0, idle = true, spin = false, floor = true, drag = null, calmSince = 0, waiting = false;
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var frame = SCENE.frame, ui = true;
+  var parts = {};
+
+  function clamp(value, most) { return Math.max(-most, Math.min(most, value)); }
+
+  function press(id, on) { document.getElementById(id).setAttribute("aria-pressed", on ? "true" : "false"); }
+
+  function read() {
+    var o = options();
+    idle = o.idle !== undefined ? o.idle !== "0" : !still;
+    spin = o.spin === "1";
+    // fit=picture shows the painting as it is: no oval of our own under a picture that had no shadow
+    var added = SCENE.shadow && !SCENE.shadow.painted;
+    floor = o.shadow !== undefined ? o.shadow !== "0" : !(o.fit === "picture" && added);
+    ui = o.ui !== "0";
+    frame = o.fit === "picture" ? [0, 0, SCENE.picture[0], SCENE.picture[1]] : SCENE.frame;
+    yaw = o.yaw !== undefined ? (spin ? +o.yaw : clamp(+o.yaw || 0, limit)) : 0;
+    pitch = clamp(+o.pitch || 0, TILT);
+    calmSince = performance.now() / 1000;
+    bar.style.display = ui ? "flex" : "none";
+    press("idle", idle); press("spin", spin); press("floor", floor);
+  }
+
+  var swung = 0;                        // how far the idle motion has the view from `yaw` right now
+
+  function hold() {                     // a hand takes over from what is on screen
+    yaw = spin ? yaw + swung : clamp(yaw + swung, limit);
+    swung = 0;
+    calmSince = performance.now() / 1000;
+  }
+
+  function reset() {
+    yaw = pitch = swung = 0;
+    calmSince = performance.now() / 1000;
+    redraw();
+  }
+
+  // ---------------------------------------------------------------- drawing
+  function redraw() {
+    if (!waiting) { waiting = true; requestAnimationFrame(draw); }
+  }
+
+  function draw(milliseconds) {
+    waiting = false;
+    var now = milliseconds / 1000;
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    var width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+    var height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    var room = height - (ui && frame === SCENE.frame ? bar.offsetHeight * ratio : 0);
+    var fw = frame[2] - frame[0], fh = frame[3] - frame[1];
+    var scale = Math.min(width / fw, room / fh);
+    var left = (width - fw * scale) / 2 - frame[0] * scale, top = (room - fh * scale) / 2 - frame[1] * scale;
+    if (frame !== SCENE.frame) { left = Math.round(left); top = Math.round(top); }
+    // picture pixels -> clip space
+    var pic = [2 * scale / width, -2 * scale / height, 2 * left / width - 1, 1 - 2 * top / height];
+
+    // idle motion starts from rest and eases in, so a reset view is exactly the painting
+    var ease = idle && !drag ? Math.min(1, Math.max(0, (now - calmSince - 0.6) / 1.5)) : 0;
+    var t = Math.max(0, now - calmSince - 0.6);
+    var swing = swung = ease * 5 * Math.sin(2 * Math.PI * t / 6.5);
+    var rise = ease * (1 - Math.cos(2 * Math.PI * t / 3.2)) / 2;
+    var a = (spin ? yaw + swing : clamp(yaw + swing, limit)) * Math.PI / 180, b = pitch * Math.PI / 180;
+    var ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+    // columns of pitch(b) * yaw(a), y up and z towards the viewer
+    var turn = [ca, -sb * sa, -cb * sa, 0, cb, -sb, sa, sb * ca, cb * ca];
+
+    gl.viewport(0, 0, width, height);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(flat.id);
+    gl.enableVertexAttribArray(0);
+    gl.disableVertexAttribArray(1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, parts.square);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform4fv(flat.u.place, pic);
+    gl.uniform1f(flat.u.strength, 1);
+    // the backdrop covers the whole window; beyond the picture its edge colour carries on
+    var x0 = -left / scale, y0 = -top / scale, x1 = (width - left) / scale, y1 = (height - top) / scale;
+    gl.uniform4f(flat.u.rect, x0, y0, x1, y1);
+    gl.uniform4f(flat.u.window, (x1 - x0) / SCENE.picture[0], (y1 - y0) / SCENE.picture[1],
+                 x0 / SCENE.picture[0], y0 / SCENE.picture[1]);
+    gl.bindTexture(gl.TEXTURE_2D, parts.backdrop);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (floor && parts.shadow) {
+      var r = SCENE.shadow.rect, narrow = 1 - 0.22 * Math.abs(sa), mid = SCENE.anchor[0];
+      gl.uniform4f(flat.u.rect, mid + (r[0] - mid) * narrow, r[1], mid + (r[2] - mid) * narrow, r[3]);
+      gl.uniform4f(flat.u.window, 1, 1, 0, 0);
+      // head-on the painted shadow; once the figure moves, the one without its footprint
+      var moved = Math.abs(sa) > 0.01 || Math.abs(sb) > 0.01 || rise > 0.02;
+      gl.bindTexture(gl.TEXTURE_2D, moved ? parts.turned : parts.shadow);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    gl.useProgram(figure.id);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.enableVertexAttribArray(1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, parts.positions);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, parts.uvs);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    gl.uniformMatrix3fv(figure.u.turn, false, turn);
+    gl.uniform3fv(figure.u.pivot, SCENE.pivot);
+    gl.uniform2f(figure.u.breath, 1 - 0.003 * rise, 1 + 0.007 * rise);
+    var H = SCENE.height;
+    gl.uniform4f(figure.u.place, H * pic[0], -H * pic[1],
+                 SCENE.anchor[0] * pic[0] + pic[2], SCENE.anchor[1] * pic[1] + pic[3]);
+    gl.bindTexture(gl.TEXTURE_2D, parts.sheet);
+    parts.groups.forEach(function (group) {
+      gl.depthMask(!group.soft);
+      var behind = group.soft && ca < 0;
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, behind ? group.back : group.front);
+      gl.drawElements(gl.TRIANGLES, group.count, group.type, 0);
+    });
+
+    canvas.dataset.yaw = (a * 180 / Math.PI).toFixed(2);
+    window.reliefReady = true;
+    if (idle && !drag) redraw();
+  }
+
+  // ---------------------------------------------------------------- hands
+  canvas.addEventListener("pointerdown", function (e) {
+    if (!e.isPrimary) return;
+    hold();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: yaw, pitch: pitch };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.focus({ preventScroll: true });
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var turnBy = (e.clientX - drag.x) * 180 / Math.max(320, canvas.clientWidth);
+    yaw = drag.yaw + turnBy * (spin ? 2 : 1);
+    if (!spin) yaw = clamp(yaw, limit);
+    pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.08, TILT);
+    redraw();
+  });
+  function release(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null;
+    calmSince = performance.now() / 1000;
+    redraw();
+  }
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("dblclick", reset);
+  canvas.addEventListener("keydown", function (e) {
+    var step = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[e.key];
+    if (step) {
+      hold();
+      yaw = spin ? yaw + step[0] : clamp(yaw + step[0], limit);
+      pitch = clamp(pitch + step[1], TILT);
+    } else if (e.key === "0" || e.key === "Home") {
+      reset();
+    } else {
+      return;
+    }
+    e.preventDefault();
+    redraw();
+  });
+  document.getElementById("idle").addEventListener("click", function () {
+    idle = !idle;
+    calmSince = performance.now() / 1000;
+    press("idle", idle);
+    redraw();
+  });
+  document.getElementById("spin").addEventListener("click", function () {
+    spin = !spin;
+    if (!spin) {
+      yaw = ((yaw + 180) % 360 + 360) % 360 - 180;
+      yaw = clamp(yaw, limit);
+    }
+    press("spin", spin);
+    redraw();
+  });
+  document.getElementById("floor").addEventListener("click", function () {
+    floor = !floor;
+    press("floor", floor);
+    redraw();
+  });
+  document.getElementById("reset").addEventListener("click", reset);
+  window.addEventListener("resize", redraw);
+  window.addEventListener("hashchange", function () { read(); redraw(); });
+  canvas.addEventListener("webglcontextlost", function (e) {
+    e.preventDefault();
+    fail("The graphics card dropped the picture: reload the page.");
+  });
+
+  // ---------------------------------------------------------------- start
+  var picture = URL.createObjectURL(model.image);
+  var floors = SCENE.shadow ? [load(SCENE.shadow.url), load(SCENE.shadow.turned)] : [];
+  Promise.all([load(picture), load(SCENE.backdrop)].concat(floors))
+    .then(function (images) {
+      URL.revokeObjectURL(picture);
+      parts.sheet = texture(images[0], modern);
+      parts.backdrop = texture(images[1], false);
+      parts.shadow = images[2] ? texture(images[2], false) : null;
+      parts.turned = images[3] ? texture(images[3], false) : null;
+      parts.square = buffer(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+      parts.positions = buffer(model.positions);
+      parts.uvs = buffer(model.uvs);
+      parts.groups = model.groups.map(function (g) {
+        return {
+          soft: g.soft, count: g.indices.length,
+          type: g.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+          front: buffer(g.indices, gl.ELEMENT_ARRAY_BUFFER),
+          back: g.soft ? buffer(reversed(g.indices), gl.ELEMENT_ARRAY_BUFFER) : null
+        };
+      });
+      read();
+      redraw();
+    })
+    .catch(function (error) { fail("Could not show the model: " + error.message); });
+})();
+</script>
+</body>
+</html>

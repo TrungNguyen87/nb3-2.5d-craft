@@ -1,0 +1,37 @@
+// Lanternwick: a small walk through three places, built from layer paintings.
+//   python scripts/chibi.py scene preview samples/scene/scene.json --guides
+//   python scripts/chibi.py scene build samples/scene/scene.json -o out/lanternwick
+// Coordinates are pixels of the 1080x540 view and of the 3000 px wide world.
+{
+ "title": "Lanternwick",
+ "view": [1080, 540],
+ "ground": 440,
+ "walk": [60, 2940],
+ "layers": [
+  {"image": "sky.png", "depth": 0.1, "drift": 30, "drift_seconds": 90},
+  {"image": "far.png", "depth": 0.35, "living": {"spec": "far.living.json", "fps": 10}},
+  {"image": "town.png", "depth": 1.0, "living": {"spec": "town.living.json", "fps": 10}},
+  {"image": "walkway.png", "depth": 1.0, "y": 400},
+  {"image": "front.png", "depth": 1.3, "front": true}
+ ],
+ "player": {"name": "You", "picture": "../chibi/hero.png", "rig": "../chibi/hero.rig.json", "height": 140, "x": 420},
+ "residents": [
+  {"name": "Clover", "picture": "npc.png", "rig": "npc.rig.json", "x": 740, "height": 134,
+   "lines": ["Oh, hello! I picked these along the walkway this morning.",
+             "A letter with little wings went by. Did you see it?",
+             "Walk on to the market. The apples are lovely today."]},
+  {"name": "Cog", "picture": "../chibi/robot.png", "rig": "../chibi/robot.rig.json", "x": 2330, "height": 112,
+   "lines": ["Beep. Wind report: the old mill is turning nicely.",
+             "I wind the lanterns at dusk. Somebody has to."]}
+ ],
+ "areas": [
+  {"x": 0, "name": "Lantern Square", "note": "Where the walk begins"},
+  {"x": 800, "name": "Apple Market", "note": "Bunting and ripe fruit"},
+  {"x": 1950, "name": "Toadstool Green", "note": "Home of the spotted roof"}
+ ],
+ "flyer": {"image": "postcard.png", "spots": [[1900, 190], [2450, 150], [720, 200]],
+           "messages": ["Tea at four by the well. Bring yourself.",
+                        "The mill turned all night. Come and see!",
+                        "Your lantern looked lovely from the hill."]},
+ "particles": [{"style": "petals", "count": 16}]
+}
