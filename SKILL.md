@@ -84,7 +84,7 @@ python3 $S/scripts/chibi.py cutout hero.png -o cut/hero
 python3 $S/scripts/chibi.py cutout hero.png -o cut/hero --open 512,300 --keep 640,180
 ```
 
-`--open` removes a patch of backdrop that was taken for paint. `--keep` gives back paint around a point. Use either as often as needed. A `"warning"` that the border is not a plain backdrop means stop: see [troubleshooting](references/troubleshooting.md).
+`--open` removes a patch of backdrop that was taken for paint. `--keep` gives back the pale area round a point, up to its outline. Use either as often as needed. A `"warning"` that the border is not a plain backdrop means stop: see [troubleshooting](references/troubleshooting.md).
 
 Every command below takes the folder `cut/hero`, so your corrections stay in.
 

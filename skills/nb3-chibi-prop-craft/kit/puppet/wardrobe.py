@@ -11,7 +11,8 @@ A wardrobe.json lies beside the pictures; its paths are relative to it.
 
 base is the body painting (or a folder made by cutout); without "rig" the .rig.json beside
 it is used, or a guess. An item is a painting on flat white, a transparent PNG or a folder
-made by cutout. Its keys:
+made by cutout; in a painting, white walled in by its dark lines is a hole (a lens, a ring),
+not the white of an eye. Its keys:
 
     at       [x, y]: where the middle of its paint goes, in body-picture pixels
     scale    body pixels per item pixel; or "width": how wide it is on the body
@@ -181,7 +182,10 @@ def _paint(rgba):
 def art(closet, name):
     """An item's own pixels, off its backdrop and trimmed."""
     if name not in closet.cut:
-        picture = load_picture(closet.path.parent / closet.items[name]["file"], shadows=False)
+        source = closet.path.parent / closet.items[name]["file"]
+        # a thing has no face: white inside its dark lines is a hole (a lens), not the white of an eye
+        picture = load_picture(source, shadows=False) if source.is_dir() else \
+            matte.separate(source, shadows=False, face=False)
         if picture["report"].get("warning"):
             closet.warnings.append(f'item "{name}": {picture["report"]["warning"]}')
         figure = picture["figure"]

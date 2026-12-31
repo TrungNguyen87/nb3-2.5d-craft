@@ -13,7 +13,7 @@ It writes `cut/hero/preview.png`: the cut-out on light and on dark.
 | You see | Why | Fix |
 |---|---|---|
 | a patch of backdrop left between an arm and the body, inside a strap or a lightning arc | the gap was taken for pale paint | `--open X,Y` with a point inside the patch |
-| part of white hair, a white sleeve or a highlight is missing | pale paint on a pale backdrop | `--keep X,Y` on the missing paint. A point gives back only what is near it (within about 2% of the longer side), so name several. If a large pale area will not stay, ask for a new painting on a coloured backdrop |
+| part of white hair, a white sleeve or a highlight is missing | pale paint on a pale backdrop | `--keep X,Y` on the missing paint. One point brings back the pale area round it, up to its outline; name another for a part beyond an inner line. In a grainy render a very faint outline gives back only a spot: name several, or ask for a new painting on a coloured backdrop |
 | the bottom of a pale grey thing near the feet is shaved off | it was taken for floor shadow | `--keep X,Y` on it |
 | a pale fringe on dark backgrounds | a soft edge against white | zoom in; if it matters, ask for a new painting on a colour the character does not wear |
 | a `"warning"` that the border is not plain; scenery left in the cut-out | the kit cuts flat backdrops only | get the painting on a plain backdrop, or a transparent PNG |

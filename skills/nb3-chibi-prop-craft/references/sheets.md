@@ -148,7 +148,7 @@ Look at `art/fix/preview.png`: a neighbour's shadow inside the box comes along. 
 cp art/fix/figure.png art/props/staff.png
 ```
 
-`cutout` also has `--keep X,Y` for pale paint. It brings back only a few pixels around each point, so the polygon is quicker.
+`cutout` also has `--keep X,Y` for pale paint: one point brings back the pale area round it, up to its outline. Where the outline is too faint to hold it, use the polygon.
 
 ## Anchors
 

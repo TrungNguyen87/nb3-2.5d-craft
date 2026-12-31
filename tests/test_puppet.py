@@ -597,6 +597,70 @@ class MendedCut(unittest.TestCase):
         figure = matte.separate(picture, method="studio")["figure"]
         self.assertEqual(int((figure[266:269, 170:196, 3] > 128).sum()), 0, "tinted shade left in the figure")
 
+    def test_a_glint_inside_a_pale_rim_is_not_peeled_as_floor(self):
+        picture = np.full((400, 300, 3), 255, np.uint8)
+        picture[40:300, 120:180] = (60, 40, 30)
+        picture[300:390, 60:240] = (190, 200, 207)                      # a silver plate at the foot
+        picture[345:357, 90:210] = (248, 248, 249)                      # with a glint inside its rim
+        alpha = matte.separate(picture)["figure"][..., 3]
+        self.assertEqual(int(alpha[346:356, 100:200].min()), 255)
+
+    def test_a_highlight_behind_a_pale_lit_rim_stays_solid(self):
+        picture = np.full((200, 200, 3), 255, np.uint8)
+        picture[60:150, 50:150] = (60, 40, 30)
+        picture[60, 60:140] = (220, 224, 232)                           # the lit rim along the top
+        picture[61:63, 60:140] = (240, 241, 246)                        # and the highlight behind it
+        for method in ("studio", "drawn"):
+            with self.subTest(method=method):
+                alpha = matte.separate(picture, method=method)["figure"][..., 3]
+                self.assertEqual(int(alpha[61:63, 70:130].min()), 255)
+                self.assertEqual(int(alpha[:58].max()), 0)
+
+    def test_one_keep_point_brings_back_the_whole_pale_area(self):
+        yy, xx = np.ogrid[:300, :300]
+        cloak = ((xx - 110) / 50.0) ** 2 + ((yy - 170) / 80.0) ** 2     # under 1 is inside it
+        picture = np.full((300, 300, 3), 255, np.uint8)
+        picture[cloak <= 1] = (251, 251, 252)                           # unlined, a shade off white
+        picture[60:260, 140:200] = (60, 66, 120)
+        seen = xx < 136                                                 # the part not behind the figure
+        for method in ("studio", "drawn"):
+            with self.subTest(method=method):
+                plain, kept = (matte.separate(picture, method=method, keep_at=points)["figure"][..., 3]
+                               for points in ((), [(85, 170)]))
+                self.assertEqual(int(plain[(cloak < 0.9) & seen].max()), 0, "nothing to bring back")
+                self.assertEqual(int(kept[(cloak < 0.9) & seen].min()), 255)
+                self.assertEqual(int(kept[(cloak > 1.2) & seen].max()), 0, "the backdrop was flooded")
+
+    def test_a_keep_point_beside_a_gap_or_in_soft_shade_fills_neither(self):
+        rng = np.random.default_rng(3)
+        floor = np.zeros((420, 420))
+        floor[310:346, 100:321] = 45                                    # soft shade under the feet
+        picture = np.repeat(248.0 - ndimage.gaussian_filter(floor, 6)[..., None], 3, axis=2)
+        picture[60:200, 110:310] = picture[200:330, 110:160] = picture[200:330, 260:310] = (60, 40, 30)
+        picture[100:140, 310:350] = (60, 40, 30)                        # a loop, with a pale inner lip
+        picture[108:132, 312:342] = (236, 236, 238)
+        picture[108:132, 321:342] = 248
+        grain = ndimage.gaussian_filter(rng.normal(0, 1.0, (420, 420)), 1.5)   # smooth, as renders have
+        picture = np.clip(picture + (grain / grain.std())[..., None] + 0.5, 0, 255).astype(np.uint8)
+        cut = matte.separate(picture, keep_at=[(175, 318), (315, 120)], shadows=False)["figure"][..., 3]
+        self.assertEqual(int(cut[110:130, 325:340].max()), 0, "the loop was filled from its edge")
+        self.assertLess(int((cut[312:345, 165:255] > 128).sum()), 600, "the shade between the feet came in")
+
+    def test_a_large_picture_is_cut_with_scipy_older_than_1_12(self):
+        asked = {}
+
+        def old_cg(A, b, x0=None, tol=1e-5, maxiter=None, M=None, callback=None, atol=None):
+            asked.update(tol=tol)
+            return x0, 0                                                # the arguments of 1.10 and 1.11
+
+        fg = np.zeros((640, 640), bool)
+        bg = fg.copy()
+        fg[0], bg[-1] = True, True                                      # many undecided: solved in steps
+        self.addCleanup(setattr, matte, "cg", matte.cg)
+        matte.cg = old_cg
+        matte._random_walker(np.full((640, 640, 3), 128.0), fg, bg, np.zeros((640, 640)), 4.0)
+        self.assertEqual(asked, {"tol": 1e-4})
+
 
 # ------------------------------------------------------------------ faults once found: the puppet
 

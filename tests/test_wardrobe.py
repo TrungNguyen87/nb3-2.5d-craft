@@ -200,6 +200,18 @@ class Looks(Base):
         self.assertLessEqual(int(off[self.body[..., 3] > 0].max()), 2)      # paint is as it was
         self.assertLessEqual(int(off.max()), 8)                             # backdrop, but for faint ringing
 
+    def test_a_lens_painted_on_white_is_a_hole_in_an_item(self):
+        a = Art(80, 40)                                                 # glasses on white, heavy rims
+        for x in (3, 43):
+            a.oval((x, 3, x + 34, 37), (255, 255, 255), (20, 20, 20), width=6)
+        a.d.line([(70, 40), (90, 40)], fill=(20, 20, 20), width=8)
+        a.save(self.folder / 'specs.png')
+        self.write('specs.json', {'specs': {'file': 'specs.png', 'at': [120, 110]}}, {})
+        rest = wardrobe.dress(wardrobe.load(self.folder / 'specs.json'), ['specs']).rest()
+        for x in (100, 140):                                            # the eyes show through them
+            eye = (slice(106, 115), slice(x - 4, x + 5))
+            self.assertTrue(np.array_equal(rest[eye], self.body[eye]), x)
+
     def test_an_item_is_only_moved_never_repainted(self):
         paint = wardrobe.placed(self.closet, 'hat')[0]
         self.assertTrue(np.array_equal(paint, wardrobe.art(self.closet, 'hat')))

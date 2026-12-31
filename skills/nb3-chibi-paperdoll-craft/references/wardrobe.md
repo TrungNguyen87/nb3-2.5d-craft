@@ -153,7 +153,7 @@ Say how many pictures that is and wait for a yes. If you have no image model, us
 
 ## When an item is cut wrong
 
-The kit cuts each item off its backdrop by itself. It can go wrong: white paint goes missing, or a lens or ring with a dark rim stays filled white (the cut takes it for the white of an eye). Then cut that item yourself:
+The kit cuts each item off its backdrop by itself. It can go wrong: white paint goes missing. In an item, white walled in by dark lines is taken for a hole (a lens, a ring), so white eyes painted on a hat or a mask on a white backdrop can come out empty. Then cut that item yourself:
 
 ```bash
 python3 $S/scripts/chibi.py cutout doll/hat.png -o doll/hat_cut
@@ -164,6 +164,8 @@ Look at `doll/hat_cut/preview.png` on light and dark. Run it again with `--keep 
 ```bash
 python3 $S/scripts/chibi.py cutout doll/hat.png -o doll/hat_cut --keep 300,120 --open 400,380
 ```
+
+`cutout` reads a picture as a figure: in an item cut this way a dark-rimmed lens can stay white (give it `--open X,Y`), and painted eyes stay, or come back with `--keep X,Y`.
 
 Then point the item at the folder: `"file": "hat_cut"`. More fixes: [troubleshooting](troubleshooting.md).
 
