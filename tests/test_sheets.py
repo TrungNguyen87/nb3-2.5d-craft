@@ -221,6 +221,25 @@ class CutAndMove(unittest.TestCase):
         written, said = quietly(sheets.animate, *options)
         self.assertEqual(sorted(f.name for f in written), sorted(f"{n}_float.webp" for n in NAMES), said)
 
+    def test_icons_and_a_redrawn_preview(self):
+        code, said = quietly(cli.main, ["sheets", "icons", str(self.folder), "--sizes", "96,32"])
+        self.assertEqual(code, 0, said)
+        for name in NAMES:
+            for size in (96, 32):
+                with Image.open(self.folder / "icons" / f"{name}_{size}.png") as icon:
+                    alpha = np.asarray(icon.convert("RGBA"))[..., 3]
+                self.assertEqual(alpha.shape, (size, size))
+                ys, xs = np.nonzero(alpha > 128)
+                wide = max(np.ptp(ys), np.ptp(xs)) + 1
+                self.assertGreater(wide, 0.86 * size, name)                  # it fills the square
+                self.assertLess(int(max(alpha[0].max(), alpha[:, 0].max())), 40, name)   # with a margin
+                self.assertLessEqual(abs(int(xs.min()) - int(size - 1 - xs.max())), 2, name)     # centred
+        (self.folder / "preview.png").unlink()
+        code, said = quietly(cli.main, ["sheets", "preview", str(self.folder)])
+        self.assertEqual((code, (self.folder / "preview.png").is_file()), (0, True), said)
+        code, said = quietly(cli.main, ["sheets", "icons", str(self.folder), "--sizes", "4"])
+        self.assertEqual(code, 2, said)
+
     def test_check_command_and_bad_input(self):
         code, said = quietly(cli.main, ["sheets", "check", str(self.folder), "--strict"])
         self.assertEqual(code, 0, said)

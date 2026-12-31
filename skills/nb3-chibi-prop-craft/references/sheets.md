@@ -148,7 +148,21 @@ Look at `art/fix/preview.png`: a neighbour's shadow inside the box comes along. 
 cp art/fix/figure.png art/props/staff.png
 ```
 
+After either fix, draw the preview again:
+
+```bash
+python3 $S/scripts/chibi.py sheets preview art/props
+```
+
 `cutout` also has `--keep X,Y` for pale paint: one point brings back the pale area round it, up to its outline. Where the outline is too faint to hold it, use the polygon.
+
+## Icons
+
+```bash
+python3 $S/scripts/chibi.py sheets icons art/props --sizes 256,128,64
+```
+
+Writes `art/props/icons/<name>_<size>.png`: each prop trimmed to its paint, centred in a square, see-through around it. The floor shadow is left out.
 
 ## Anchors
 
@@ -207,7 +221,7 @@ The `.json` of a sprite sheet, with the `frames` list shortened:
  "frames": [[0, 0], [238, 0], [476, 0]], "fps": 16, "loop": true, "anchor": [111.0, 298.0], "scale": 1.0}
 ```
 
-Frame `i` is the rectangle that starts at `frames[i]` and is `frame_width` by `frame_height`. Put its top left corner at (X - anchor x, Y - anchor y). Use this anchor, not the one in `props.json`: a frame is bigger than the prop. The shadow is already in the frames.
+Frame `i` is the rectangle that starts at `frames[i]` and is `frame_width` by `frame_height`. Put its top left corner at (X - anchor x, Y - anchor y). Use this anchor, not the one in `props.json`: a frame is cropped to what it shows, so its size differs from the prop's and from clip to clip. The shadow is already in the frames.
 
 ## Rig files
 

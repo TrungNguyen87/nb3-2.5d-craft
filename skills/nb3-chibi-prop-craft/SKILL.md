@@ -71,6 +71,8 @@ Watch `props/anim/potion_bounce.webp` and `props/anim/chest_float.webp`.
 | a sheet that is already transparent | the same `sheets cut`: it keeps the transparency and saves no shadows |
 | a prop that should move in its own way | a [rig file](references/sheets.md#rig-files) |
 | a prop wanted in 3D | [step 5](#5-a-prop-in-3d) |
+| icons for an inventory or a shop | [`sheets icons`](references/sheets.md#icons) |
+| a thing a character is holding | it cannot be cut out whole: the fingers cover its grip. With their say-so, paint it alone as a new prop, or dress a character with it in `nb3-chibi-paperdoll-craft` |
 | props for a walkable page | cut them here, then use `nb3-chibi-scene-craft` |
 
 ## Five steps

@@ -623,6 +623,28 @@ def preview(folder, manifest, dark=DARK):
 
 # ------------------------------------------------------------------ faults
 
+def icons(folder, sizes):
+    """Square icons of every prop: trimmed to its paint and centred with a little margin. Returns the files."""
+    folder = Path(folder)
+    entries = read_manifest(folder)["props"]
+    (folder / "icons").mkdir(exist_ok=True)
+    written = []
+    for entry in entries:
+        paint = _picture(folder / entry["image"])
+        ys, xs = np.nonzero(paint[..., 3] > 8)
+        if not ys.size:
+            continue
+        cut = paint[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        side = int(round(max(cut.shape[:2]) * 1.08))
+        square = np.zeros((side, side, 4), np.uint8)
+        y, x = (side - cut.shape[0]) // 2, (side - cut.shape[1]) // 2
+        square[y:y + cut.shape[0], x:x + cut.shape[1]] = cut
+        for size in sizes:
+            written.append(folder / "icons" / f"{entry['name']}_{size}.png")
+            Image.fromarray(matte.resize(square, (size, size)), "RGBA").save(written[-1])
+    return written
+
+
 def looks_merged(alpha, typical_height=None):
     """Two large masses apart or joined by next to nothing: side by side, or one on another."""
     solid = alpha > SOLID
@@ -856,6 +878,22 @@ def run_check(args):
     return 1 if problems and args.strict else 0
 
 
+def run_icons(args):
+    sizes = [int(v) for v in split_names(args.sizes)]
+    if not sizes or min(sizes) < 8 or max(sizes) > 1024:
+        raise ValueError("--sizes are pixels from 8 to 1024, comma separated")
+    written = icons(args.folder, sizes)
+    print(f"wrote {len(written)} icon(s) to {Path(args.folder) / 'icons'}. LOOK at them at their own size.")
+    return 0
+
+
+def run_preview(args):
+    folder = Path(args.folder)
+    preview(folder, read_manifest(folder)).save(folder / "preview.png")
+    print(f"wrote {folder / 'preview.png'}")
+    return 0
+
+
 def run_animate(args):
     clips = clip_list(args.clips)
     formats = split_names(args.format)
@@ -877,7 +915,7 @@ def run_animate(args):
 def add_cli(sub):
     parser = sub.add_parser("sheets", help="cut a sheet of painted props into game props and make them move")
     parser.set_defaults(run=lambda args: parser.print_help() or 0)
-    inner = parser.add_subparsers(dest="sheets_command", metavar="cut|check|animate")
+    inner = parser.add_subparsers(dest="sheets_command", metavar="cut|check|animate|icons|preview")
 
     p = inner.add_parser("cut", help="one transparent PNG per object, with shadow, anchor and manifest")
     p.add_argument("sheet", help="a picture with several objects on flat white or flat magenta")
@@ -895,6 +933,15 @@ def add_cli(sub):
     p.add_argument("folder", help="a folder written by sheets cut")
     p.add_argument("--strict", action="store_true", help="exit 1 when there are problems")
     p.set_defaults(run=run_check)
+
+    p = inner.add_parser("icons", help="square icons of the props, at the sizes a game wants")
+    p.add_argument("folder", help="a folder written by sheets cut")
+    p.add_argument("--sizes", default="256,128,64")
+    p.set_defaults(run=run_icons)
+
+    p = inner.add_parser("preview", help="draw preview.png again, after a prop was fixed by hand")
+    p.add_argument("folder", help="a folder written by sheets cut")
+    p.set_defaults(run=run_preview)
 
     p = inner.add_parser("animate", help="make the props move (bounce, float, sway, spin, pulse)")
     p.add_argument("target", help="a folder written by sheets cut, or one prop PNG")
