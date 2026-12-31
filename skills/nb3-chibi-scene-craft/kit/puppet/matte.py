@@ -668,9 +668,13 @@ def separate(source, bg=None, shadows=True, method="auto", open_at=(), keep_at=(
     kept = _marked_area(rgb, field, noise, keep_at)
     if len(open_at) or len(keep_at):
         away = np.abs(rgb - field).max(axis=2)
+        # beside strong contrast a compressed picture rings: a looser limit there, or slivers are left
+        ringing = (away <= 6.0 * tau) & ndimage.binary_dilation(away > 80, iterations=8)
         for point in open_at:                       # flood the backdrop patch under the point
             seed = _spots((h, w), [point], 1)
-            holes |= ndimage.binary_dilation(seed, mask=(away <= 2.5 * tau) | seed, iterations=0)
+            patch = ndimage.binary_dilation(seed, mask=(away <= 2.5 * tau) | seed, iterations=0)
+            holes |= ndimage.binary_dilation(patch, mask=ringing | patch,
+                                             iterations=max(16, int(0.02 * max(h, w))))
         solid = (solid | kept) & ~holes
     if method == "studio":
         solid = _trim_pale(solid, rgb - field, tau, kept)

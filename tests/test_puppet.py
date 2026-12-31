@@ -491,6 +491,19 @@ def on_backdrop(colour, floor=0.3):
 
 
 class MendedCut(unittest.TestCase):
+    def test_an_opened_gap_is_opened_to_its_ends_and_no_further(self):
+        picture = np.full((200, 200, 3), 254, np.uint8)
+        picture[20:50, 20:120] = (40, 30, 25)
+        picture[26:44, 26:114] = 254                    # a long gap inside dark paint,
+        picture[26:44, 70:72] = 241                     # crossed by the ringing of a compressed picture
+        picture[80:180, 20:120] = (40, 30, 25)
+        picture[86:174, 26:114] = 254                   # a wide gap,
+        picture[115:145, 55:85] = 236                   # with something pale in it, far from strong contrast
+        alpha = matte.separate(picture, open_at=[(40, 35), (35, 95)])["figure"][..., 3]
+        self.assertEqual(int(alpha[28:42, 28:112].max()), 0)          # one point opens the whole long gap
+        self.assertEqual(int(alpha[88:110, 28:112].max()), 0)
+        self.assertEqual(int(alpha[118:142, 58:82].min()), 255)        # and the pale thing is kept
+
     def test_eye_whites_and_teeth_stay_but_a_marked_gap_opens(self):
         for method in ("studio", "drawn"):
             with self.subTest(method=method):
