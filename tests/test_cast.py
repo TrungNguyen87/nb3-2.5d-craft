@@ -159,8 +159,8 @@ class Character(unittest.TestCase):
         self.assertGreater(max(changed), 60)
         glint = (slice(88, 89), slice(119, 120))                      # the white spot of the right eye
         self.assertGreater(self.painting[glint][..., :3].min(), 200)
-        self.assertLess(min(int(f[glint][..., :3].max(axis=2).max()) for f in self.frames), 255 - 20)
-        self.assertLess(min(int(f[glint][..., 2].max()) for f in self.frames), 200)
+        lid = min(self.frames, key=lambda f: int(f[glint][..., 2].max()))[glint][..., :3].astype(int)
+        self.assertLess(np.abs(lid - (244, 204, 172)).max(), 30)                # shut: skin over the white spot
 
     def test_nothing_else_changes(self):
         keep = ~ndimage.binary_dilation(self.kid, iterations=22)

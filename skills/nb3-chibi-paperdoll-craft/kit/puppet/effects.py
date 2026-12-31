@@ -121,33 +121,84 @@ def _painted_eye(patch, lum, X, Y, x0, y0, cx, cy, rx, ry, openness, mood, size)
     skin = np.median(skin_pixels[brightness >= np.percentile(brightness, 45)], axis=0)
     inside = patch[np.hypot((X - cx) / rx, (Y - cy) / ry) <= 1.0]
     values = inside @ np.array([0.299, 0.587, 0.114], np.float32)
-    ink = np.median(inside[values <= np.percentile(values, 12)], axis=0) * 0.8
+    ink = np.median(inside[values <= np.percentile(values, 12)], axis=0) * 0.85
 
-    closed = 1.0 - max(0.0, openness)
-    u = np.clip((X - cx) / (1.12 * rx), -1.0, 1.0)
+    closed = min(1.0, 1.0 - max(0.0, openness))
+    u = np.clip((X - cx) / (0.98 * rx), -1.0, 1.0)
+    # where the lid's edge is: from the eye's own upper outline down to the shut curve
+    top = cy - ry * np.sqrt(1.0 - (0.85 * u) ** 2)
+    shut = cy + ry * _shut_curve(u, mood)
     if closed > 0.7:
-        edge = np.full(X.shape, np.inf)
+        cover_edge = np.full(X.shape, np.inf)
     else:
-        edge = cy - 1.3 * ry + 2.25 * ry * closed + 0.3 * ry * closed * (1 - u * u)
-    cover = np.clip((1.0 - near) / 0.28 + 0.5, 0, 1) * np.clip(edge - Y + 0.5, 0, 1)
-    # shade the lid from the skin around it only (brows, lashes and whites do not bleed in)
-    like_skin = (near > 1.1) & (near < 2.0) & (np.abs(patch - skin).max(axis=2) < 48)
-    if like_skin.sum() > 12:
-        fill = inpaint(patch, near <= 1.2, known=like_skin, rounds=60)
-        fill = 0.5 * fill + 0.5 * skin
-    else:
-        fill = np.broadcast_to(skin, patch.shape)
-    rounding = 1.0 - 0.13 * np.clip((cy - Y) / (1.3 * ry), 0, 1) - 0.07 * np.clip(near - 0.55, 0, 0.6)
-    fill = fill * rounding[..., None]
+        cover_edge = top + closed / 0.7 * (cy + ry * _shut_curve(u, "blink") - top) * 0.8
+    cover = np.clip((1.0 - near) / 0.28 + 0.5, 0, 1) * np.clip(cover_edge - Y + 0.5, 0, 1)
+    fill = _lid_skin(patch, near, skin, ry, int(cx * 7919 + cy * 31))
+    # the lid lies over a ball: lit on top, shaded towards its edge, a soft crease above it
+    dome = np.exp(-(((X - cx) / (0.75 * rx)) ** 2 + ((Y - cy + 0.3 * ry) / (0.55 * ry)) ** 2))
+    lash = np.minimum(cover_edge, shut)
+    shade = np.exp(-((Y - (lash - 0.35 * ry)) / (0.3 * ry)) ** 2)
+    crease = np.exp(-((Y - (cy - 1.08 * ry * np.sqrt(1.0 - (0.8 * u) ** 2))) / max(0.9, 0.09 * ry)) ** 2)
+    crease *= np.clip((0.92 - np.abs(u)) / 0.3, 0, 1) * np.clip((closed - 0.4) / 0.4, 0, 1)
+    socket = np.clip((cy - Y) / (1.3 * ry), 0, 1)
+    fill = fill * (1.0 + 0.03 * dome - 0.06 * socket - 0.06 * shade - 0.13 * crease)[..., None]
     result = result * (1 - cover[..., None]) + fill * cover[..., None]
 
     if closed > 0.7:
-        line = _closed_eye(X.shape, cx - x0, cy - y0, rx, ry, mood, drop=0.3, bend=0.42)
+        line = _stroke(X.shape, cx - x0, cy - y0, rx, ry, lambda v: _shut_curve(v, mood), 0.34)
     else:
-        width = max(1.2, 0.26 * ry)
-        line = np.clip(1.0 - (np.abs(Y - edge) - width / 2), 0, 1) * np.clip((1.02 - near) / 0.1, 0, 1)
-        line = line * min(1.0, closed * 3.0)
-    return result * (1 - line[..., None]) + ink * line[..., None]
+        edge = lambda v: (-np.sqrt(1.0 - (0.85 * v) ** 2) * (1.0 - closed / 0.875)
+                          + closed / 0.875 * _shut_curve(v, "blink"))
+        line = _stroke(X.shape, cx - x0, cy - y0, rx, ry, edge, 0.3) * min(1.0, closed * 3.0)
+    colour = ink * 0.92 + skin * 0.08
+    return result * (1 - line[..., None]) + colour * line[..., None]
+
+
+def _shut_curve(u, mood):
+    """The line of a shut eye in eye heights below its centre: a lid for a blink, an arch for a smile."""
+    return 0.42 - 0.5 * (1.0 - u * u) if mood == "happy" else 0.3 + 0.42 * (1.0 - u * u)
+
+
+def _lid_skin(patch, near, skin, ry, seed):
+    """Skin over an eye: the light of the skin round it carried across, with its grain."""
+    # skin of the same hue, lit or shaded: a socket under a brow is darker than the cheek
+    lum = patch @ np.array([0.299, 0.587, 0.114], np.float32)
+    base = float(skin @ np.array([0.299, 0.587, 0.114], np.float32)) + 1.0
+    hue = np.abs((patch + 1.0) / (lum + 1.0)[..., None] - (skin + 1.0) / base).max(axis=2)
+    like = (near > 1.05) & (near < 2.4) & (hue < 0.13) & (lum > 0.55 * base) & (lum < 1.3 * base)
+    if like.sum() < 12:
+        return np.broadcast_to(skin, patch.shape).astype(np.float32)
+    weight = like.astype(np.float32)
+    fill = np.broadcast_to(skin, patch.shape).astype(np.float32)
+    for sigma in (1.4 * ry, 0.7 * ry, 0.35 * ry):          # wide first, then as fine as skin is near
+        w = ndimage.gaussian_filter(weight, max(sigma, 1.0))
+        v = np.stack([ndimage.gaussian_filter(patch[..., c] * weight, max(sigma, 1.0)) for c in range(3)], axis=2)
+        trust = np.clip(w / 0.12, 0, 1)[..., None]
+        fill = fill * (1 - trust) + v / np.maximum(w, 1e-6)[..., None] * trust
+    detail = (patch - ndimage.gaussian_filter(patch, (1.5, 1.5, 0))).mean(axis=2)
+    core = ndimage.binary_erosion(like, iterations=2)
+    core = core if core.sum() > 12 else like
+    spread = 1.4826 * float(np.median(np.abs(detail[core] - np.median(detail[core]))))
+    noise = ndimage.gaussian_filter(np.random.default_rng(seed % (2 ** 32)).standard_normal(near.shape), 0.8)
+    noise *= 0.7 * min(spread, 4.0) / max(float(noise.std()), 1e-6)
+    return fill + noise[..., None].astype(np.float32)
+
+
+def _stroke(shape, cx, cy, rx, ry, curve, weight, s=4):
+    """A painted line along cy + ry * curve(u), u -1..1 over the eye: thick in the middle, fine at its ends."""
+    u = np.linspace(-1.0, 1.0, 33)
+    x = cx + u * rx * 0.98
+    y = cy + ry * curve(u)
+    half = max(1.6, ry * weight) / 2 * (0.32 + 0.68 * np.sqrt(np.clip(1.0 - u * u, 0, 1)))
+    im = Image.new("L", (shape[1] * s, shape[0] * s), 0)
+    d = ImageDraw.Draw(im)
+    outline = list(zip(x * s, (y - half) * s)) + list(zip(x[::-1] * s, (y + half)[::-1] * s))
+    d.polygon([(float(a), float(b)) for a, b in outline], fill=255)
+    for i in (0, -1):
+        r = float(half[i]) * s
+        d.ellipse((float(x[i]) * s - r, float(y[i]) * s - r, float(x[i]) * s + r, float(y[i]) * s + r), fill=255)
+    line = np.asarray(im.resize((shape[1], shape[0]), Image.LANCZOS), np.float32) / 255.0
+    return ndimage.gaussian_filter(line, 0.5)
 
 
 def _closed_eye(shape, cx, cy, rx, ry, mood, drop=0.12, bend=0.34, s=4):
