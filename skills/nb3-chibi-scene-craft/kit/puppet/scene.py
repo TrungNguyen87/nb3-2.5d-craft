@@ -167,6 +167,10 @@ def validate(data, folder="."):
         spec.update(lines=lines, name=str(item.get("name") or f"Friend {i + 1}"))
         residents.append(spec)
 
+    text = data.get("text", {})
+    _keys(text, tuple(TEXT), "text")
+    text = {**TEXT, **{k: str(v) for k, v in text.items()}}
+
     flyer = None
     if data.get("flyer"):
         item = data["flyer"]
@@ -177,7 +181,7 @@ def validate(data, folder="."):
         flyer = {"path": files(item, "image", "flyer"), "spots": [[float(x), float(y)] for x, y in spots],
                  "width": _num(item, "width", "flyer", 0, 0, 2000),
                  "respawn": _num(item, "respawn", "flyer", 12, 1, 3600),
-                 "messages": [str(t) for t in _list(item, "messages", "flyer")] or [TEXT["caught"]]}
+                 "messages": [str(t) for t in _list(item, "messages", "flyer")] or [text["caught"]]}
 
     particles = []
     for i, item in enumerate(_list(data, "particles", "the scene")):
@@ -190,9 +194,6 @@ def validate(data, folder="."):
             raise ValueError(f'{where}: "color" is "#rrggbb"')
         particles.append({"style": item["style"], "count": int(_num(item, "count", where, 16, 0, 300)),
                           "color": colour, "depth": _num(item, "depth", where, 1.15, 0.0, 3.0)})
-
-    text = data.get("text", {})
-    _keys(text, tuple(TEXT), "text")
 
     if files.missing:
         raise FileNotFoundError("these files are missing (paint them, or fix their names in the scene):\n  "
@@ -219,7 +220,7 @@ def validate(data, folder="."):
     areas.sort(key=lambda a: a["x"])
     return {"title": title, "view": [vw, vh], "world": width, "ground": ground, "walk": walk, "layers": layers,
             "player": player, "residents": residents, "areas": areas or [{"x": 0.0, "name": title, "note": ""}],
-            "flyer": flyer, "particles": particles, "text": {**TEXT, **{k: str(v) for k, v in text.items()}},
+            "flyer": flyer, "particles": particles, "text": text,
             "sprite_scale": _num(data, "sprite_scale", "the scene", 2.0, 0.5, 4.0)}
 
 
@@ -420,6 +421,14 @@ def _needed(scene, depth):
     return vw + max(0.0, scene["world"] - vw) * depth
 
 
+def _piece(rgba, view):
+    """A cut piece on a clear layer of its own (sails, a sign, an islet): smaller than the view and not painted
+    out to its sides, so it was never meant to cover the view from one end of the walk to the other."""
+    h, w = rgba.shape[:2]
+    sides = max((rgba[:, edge, 3] > 16).mean() for edge in (0, -1))
+    return w < view[0] and h < view[1] and sides <= 0.25
+
+
 def _layer(scene, layer, log):
     rgba = _rgba(layer["path"])
     h, w = rgba.shape[:2]
@@ -429,7 +438,7 @@ def _layer(scene, layer, log):
     if layer["living"]:
         out["patches"] = living_patches(rgba, layer["living"], profile)
     need = _needed(scene, layer["depth"]) + 2 * (layer["drift"] + abs(layer["x"]))
-    if not layer["front"] and w + 0.5 < need:
+    if not layer["front"] and w + 0.5 < need and not _piece(rgba, scene["view"]):
         log(f"warning: {layer['path'].name} is {w} px wide; at depth {layer['depth']:g} it needs "
             f"{need:.0f} to cover the view at both ends")
     moving = sum(len(a) for p in out.get("patches", []) for a in p["atlases"])
@@ -616,8 +625,10 @@ def run_init(args):
 
 
 def run_build(args):
-    build(load(args.scene), args.out)
-    print("Play it and look: walk to both ends, drag the sky, catch the postcard.")
+    scene = load(args.scene)
+    build(scene, args.out)
+    catch = ", catch the postcard" if scene["flyer"] else ""
+    print(f"Play it and look: walk to both ends, drag the sky{catch}.")
     return 0
 
 

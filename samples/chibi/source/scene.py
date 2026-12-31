@@ -3,8 +3,8 @@
     python samples/chibi/source/scene.py [--only sky,far,town,walkway,front,postcard]
                                          [--samples 64] [--scale 0.5] [--out DIR]
 
-sky 1600x540, far 2000x540, town 3000x540 (stands on y = 400), walkway 3000x140
-(drawn at y = 400), front 3400x540 (bottom edge only), postcard 96x64.
+sky 1600x540, far 2000x540, town 3000x540 (stands on y = 400), walkway 3000x150
+(drawn at y = 390), front 3400x540 (bottom edge only), postcard 96x64.
 Needs Blender as a Python module (pip install bpy); only the sample art uses it.
 """
 import argparse
@@ -331,11 +331,12 @@ def walkway(samples, scale):
                    float(rng.uniform(0.045, 0.062)),
                    colour, heart, petals=5)
         x += step
-    res = (int(3000 * scale), int(140 * scale))
+    height, line = 150, 50                              # the grass and flowers stand high over the walking line
+    res = (int(3000 * scale), int(height * scale))
     studio.setup(res, samples)
     tilt = 22.0
-    zt = -0.30 / math.cos(math.radians(tilt))             # the walking line (y = 0, z = 0) on row 40
-    studio.camera((15.0, 0.0, zt), 1.4, res, tilt=tilt, ortho=True)
+    zt = -(height / 2 - line) / 100.0 / math.cos(math.radians(tilt))     # that line (y = 0, z = 0) on row 50
+    studio.camera((15.0, 0.0, zt), height / 100.0, res, tilt=tilt, ortho=True)
     studio.figurine_lights(1.0)
     return studio.render()
 

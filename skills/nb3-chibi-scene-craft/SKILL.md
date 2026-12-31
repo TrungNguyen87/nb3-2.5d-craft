@@ -308,7 +308,7 @@ Run the `living` steps above on `walk/pond.png`. Add a rigged `player.png` and w
  "player": {"picture": "player.png", "height": 140, "x": 300}}
 ```
 
-Set `"ground"` to the row of the floor in the picture. Then `scene preview walk --guides` and `scene build walk` as above. Keep the view 540 px tall: a larger `"view"` keeps more of a big painting, but the page then draws its words and buttons small.
+Set `"ground"` to the row of the floor in the picture. Then `scene preview walk --guides` and `scene build walk` as above. A larger `"view"` keeps more of a big painting.
 
 ## Limits
 

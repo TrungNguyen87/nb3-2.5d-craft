@@ -201,6 +201,41 @@ class Kinds(unittest.TestCase):
         moved = (frames[12] != picture).any(axis=2)[beside].mean()     # back at rest, the water is not:
         self.assertGreater(moved, 0.5)                                  # no still paint is stamped over it
 
+    def test_a_thing_alone_on_a_clear_layer_has_nothing_behind_it(self):
+        """Sails on their own clear layer: no paint is made up behind them, none is left, check has no complaint."""
+        for reach, box in ((90, [0, 0, 200, 200]), (90, [3, 3, 194, 194]), (128, [0, 0, 200, 200]),
+                           (90, [20, 20, 160, 160])):
+            picture = Image.new('RGBA', (200, 200), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(picture)
+            for dx, dy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+                tip = (100 + 0.707 * reach * dx, 100 + 0.707 * reach * dy)
+                draw.line([(100, 100), tip], fill=(240, 225, 190, 255), width=14)
+            spec = {'size': [200, 200], 'regions': [{'kind': 'spin', 'box': box, 'pivot': [100, 100]}]}
+            turned = living.frames(np.array(picture), spec, seconds=4, fps=8)[4]        # an eighth of a turn
+            moved = np.array(picture.rotate(-45, resample=Image.BILINEAR, center=(100, 100)))[..., 3] > 8
+            left = (turned[..., 3] > 128) & ~ndimage.binary_dilation(moved, iterations=2)
+            self.assertEqual(int(left.sum()), 0, f'paint stays behind: reach {reach}, box {box}')
+            report = living.check(np.array(picture), spec, seconds=4, fps=8)
+            self.assertEqual(report['problems'], [], f'reach {reach}, box {box}')
+
+    def test_paint_that_runs_off_a_clear_layer_is_still_continued(self):
+        wall = np.full((100, 100, 4), (170, 120, 90, 255), np.uint8)
+        wall[70:, 70:] = 0                                              # the layer is clear somewhere else
+        hole = np.zeros((100, 100), bool)
+        hole[:20, :20] = True                                           # a thing in the painted corner
+        wall[hole] = (60, 90, 200, 255)
+        self.assertTrue((living.fill_behind(wall, hole)[hole, 3] == 255).all())
+
+    def test_check_still_reports_fill_that_will_show(self):
+        opaque = painting()
+        wall = np.zeros((200, 200, 4), np.uint8)                        # a clear layer with a painted wall on it
+        wall[:180, 10:190] = (170, 120, 90, 255)
+        wall[50:130, 60:140] = (60, 90, 200, 255)                       # and a window on the wall, lifted
+        for picture, box in ((opaque, [40, 40, 160, 120]), (wall, [60, 50, 80, 80])):
+            spec = {'size': [picture.shape[1], picture.shape[0]], 'regions': [{'kind': 'float', 'box': box}]}
+            problems = living.check(picture, spec, seconds=2, fps=4)['problems']
+            self.assertTrue(any('lifts' in p for p in problems), problems)
+
     def test_blades_turn_clockwise_round_the_pivot(self):
         picture = np.full((100, 100, 4), 255, np.uint8)
         picture[47:53, 50:90, :3] = (30, 30, 30)                      # one blade, pointing right

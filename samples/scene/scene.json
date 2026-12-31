@@ -11,7 +11,7 @@
   {"image": "sky.png", "depth": 0.1, "drift": 30, "drift_seconds": 90},
   {"image": "far.png", "depth": 0.35, "living": {"spec": "far.living.json", "fps": 10}},
   {"image": "town.png", "depth": 1.0, "living": {"spec": "town.living.json", "fps": 10}},
-  {"image": "walkway.png", "depth": 1.0, "y": 400},
+  {"image": "walkway.png", "depth": 1.0, "y": 390},
   {"image": "front.png", "depth": 1.3, "front": true}
  ],
  "player": {"name": "You", "picture": "../chibi/hero.png", "rig": "../chibi/hero.rig.json", "height": 140, "x": 420},
@@ -20,7 +20,7 @@
    "lines": ["Oh, hello! I picked these along the walkway this morning.",
              "A letter with little wings went by. Did you see it?",
              "Walk on to the market. The apples are lovely today."]},
-  {"name": "Cog", "picture": "../chibi/robot.png", "rig": "../chibi/robot.rig.json", "x": 2330, "height": 112,
+  {"name": "Bolt", "picture": "../chibi/robot.png", "rig": "../chibi/robot.rig.json", "x": 2330, "height": 112,
    "lines": ["Beep. Wind report: the old mill is turning nicely.",
              "I wind the lanterns at dusk. Somebody has to."]}
  ],

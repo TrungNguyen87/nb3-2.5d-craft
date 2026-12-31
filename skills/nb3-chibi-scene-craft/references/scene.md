@@ -29,7 +29,7 @@
 | `player` | required | who walks |
 | `residents` | none | neighbours who stand and talk |
 | `title` | "A little walk" | the page's title |
-| `view` | [1080, 540] | one screen. Keep it: the words and buttons are sized for a height of 540 |
+| `view` | [1080, 540] | one screen. The words and buttons keep their size on screen whatever its height |
 | `width` | widest depth-1 layer | length of the world |
 | `ground` | 440 (at view height 540) | the row the feet walk on |
 | `walk` | [60, width - 60] | how far left and right the player may go |
@@ -66,7 +66,7 @@ With a 1080 view and a 3000 world:
 | town, walkway | 1 | 0 | 3000 |
 | front | 1.3 | 0 | 3576 to reach both ends. Not checked: sparse leaves may be shorter |
 
-`scene build` warns about a layer that is too narrow. It looks at each file alone, so strips laid side by side with `x` are each warned about: join them into one file.
+`scene build` warns about a layer that is too narrow. It looks at each file alone, so strips laid side by side with `x` are each warned about: join them into one file. A small clear piece that is not painted out to its sides, like sails on a layer of their own, is not warned about.
 
 ### Living layers
 
@@ -100,7 +100,7 @@ The player gets idle, walk, and a cheer (or a hop if the rig has no arms). A nei
 
 `{"x": 800, "name": "Apple Market", "note": "Bunting and ripe fruit"}`
 
-An area begins at its `x` and ends where the next begins. The sign shows its `name` and the card its `note`. With two or more areas the card has a button that walks to the middle of the next one.
+An area begins at its `x` and ends where the next begins. The sign shows its `name` and the card its `note`. With two or more areas the card has a button that walks to the middle of the next one; while the postcard is out of reach in another area, the button walks to the postcard instead.
 
 ## The flyer
 
@@ -110,7 +110,7 @@ An area begins at its `x` and ends where the next begins. The sign shows its `na
 | `spots` | one spot, at `x`, `y` | [[x, y], ...] places it hovers. After a catch it comes back at another |
 | `x`, `y` | 1080, 227 | the one spot when there are no `spots` |
 | `width` | its own width if 200 or less, else 96 | drawn width in view px |
-| `messages` | ["A postcard for you!"] | one per catch, in turn |
+| `messages` | the `caught` text | one per catch, in turn |
 | `respawn` | 12 | seconds until it is back |
 
 ## Particles
@@ -137,7 +137,7 @@ An area begins at its `x` and ends where the next begins. The sign shows its `na
 | `caught` | A postcard for you! | title of the letter |
 | `thanks` | Thank you! | button of the letter |
 
-When you change `caught`, give `flyer.messages` too: without them the letter's text stays English.
+Without `flyer.messages`, the letter's text is the `caught` line.
 
 ## What the page does
 
@@ -148,7 +148,7 @@ When you change `caught`, give `flyer.messages` too: without them the letter's t
 | hold an arrow button, or Left / Right, or A / D | walks while held, between the `walk` limits |
 | click or tap the planks (from a little above the ground line down) | walks there; a ring marks the spot |
 | Enter on an arrow button that has the focus | one step of 160 px |
-| the card's "Stroll to ..." button | walks to the middle of the next area |
+| the card's "Stroll to ..." button | walks to the middle of the next area, or to the postcard while it is out of reach |
 | tap a neighbour | walks up and greets; "Chat" shows the next line |
 
 **Look**
@@ -164,11 +164,11 @@ When you change `caught`, give `flyer.messages` too: without them the letter's t
 | Do | Happens |
 |---|---|
 | tap it | the player walks there and catches it |
-| "Catch it" on the card | the same, when it is near |
+| "Catch it" on the card | the same, when it is near or in your area |
 | Space, Enter or E | presses the card's button; also catches a postcard very close by |
 | "Thank you!", Escape, or walking | closes the letter. It closes by itself after 9 s |
 
-**The card** shows one thing, in this order: an open letter; the neighbour you stand by; a postcard nearby; the area. It can lie over the postcard: drag the sky to get the postcard clear, or use the card's button.
+**The card** shows one thing, in this order: an open letter; the neighbour you stand by; a postcard nearby or in your area; the area. It can lie over the postcard: drag the sky to get the postcard clear, or use the card's button.
 
 **Counters** count postcards caught and neighbours met. Each is hidden when the scene has none.
 

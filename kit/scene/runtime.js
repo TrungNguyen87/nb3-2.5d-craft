@@ -255,19 +255,22 @@ function cardNow() {
             text: near.lines[near.line], button: near.lines.length > 1 ? TEXT.chat : TEXT.hello,
             act: () => talk(near)};
   }
-  const flying = flyer && flyer.state === "flying";
-  if (flying && Math.abs(flyer.x - me.x) < Vw * 0.55) {
-    return {key: "catch", face: "letter", name: TEXT.catch, text: TEXT.reach, button: TEXT.grab,
-            act: chaseFlyer};
-  }
   const next = (areaNow + 1) % AREAS.length, here = AREAS[areaNow];
+  if (flyer && flyer.state === "flying") {
+    // go by the spot it hovers about, not where it bobs this moment: the card holds still while you do
+    const spot = flyer.spots[flyer.spot % flyer.spots.length][0];
+    const close = Math.abs(spot - me.x) < Vw * 0.55, there = areaIndex(spot);
+    if (close || there === areaNow) {
+      return {key: close ? "catch" : "catch here " + areaNow, face: "letter", name: TEXT.catch,
+              text: close ? TEXT.reach : here.note || TEXT.release, button: TEXT.grab, act: chaseFlyer};
+    }
+    const at = AREAS[there].name;                  // out of sight elsewhere: say where, and go there
+    return {key: "seek " + areaNow + " " + at, face: "letter", name: TEXT.catch,
+            text: TEXT.seen.replace("{name}", at), button: TEXT.stroll.replace("{name}", at),
+            act: () => walkTo(spot)};
+  }
   const card = {key: "walk " + areaNow, face: me, name: here.name, text: here.note || TEXT.release,
                 button: "", act: null};
-  if (flying) {                                    // out of sight: say where to look
-    const at = AREAS[areaIndex(flyer.spots[flyer.spot % flyer.spots.length][0])].name;
-    Object.assign(card, {key: "seek " + areaNow + " " + at, face: "letter", name: TEXT.catch,
-                         text: TEXT.seen.replace("{name}", at)});
-  }
   if (AREAS.length > 1) {
     card.button = TEXT.stroll.replace("{name}", AREAS[next].name);
     card.act = () => walkTo(areaMiddle(next));
@@ -532,6 +535,7 @@ function widest() {                                // how wide a view the layers
 function layout() {
   const ww = window.innerWidth, wh = window.innerHeight;
   const tall = ww / wh < 1.15;
+  const unit = VH / 540;                           // the numbers below are for a view 540 tall
   document.body.classList.toggle("tall", tall);
   let cw, ch;
   let cramped = false;
@@ -539,11 +543,11 @@ function layout() {
     const wanted = Math.min(ww * 1.2, wh * 0.6);
     const words = 230 * clamp(ww / 390, 0.95, 1.3);   // the counters and the card; the hint adds a fifth
     cramped = wh - words * 1.2 < wanted;              // the hint is the first to go
-    Vw = clamp(VH * ww / Math.max(Math.min(wanted, wh - words * (cramped ? 1 : 1.2)), 200), 440, widest());
+    Vw = clamp(VH * ww / Math.max(Math.min(wanted, wh - words * (cramped ? 1 : 1.2)), 200), 440 * unit, widest());
     cw = ww;
     ch = Math.round(VH * cw / Vw);
   } else {
-    Vw = clamp(VH * ww / wh, Math.min(DESIGN_W, 720), widest());
+    Vw = clamp(VH * ww / wh, Math.min(DESIGN_W, 720 * unit), widest());
     const s = Math.min(ww / Vw, wh / VH);
     cw = Math.round(Vw * s);
     ch = Math.round(VH * s);
@@ -556,7 +560,8 @@ function layout() {
   canvas.height = Math.round(ch * dpr);
   k = canvas.width / Vw;
   cssScale = cw / Vw;
-  const ui = tall ? clamp(ww / 390, 0.95, 1.3) : clamp(ch / VH, 0.74, 1.6);
+  // words and buttons go by the size on screen, whatever the view's height
+  const ui = tall ? clamp(ww / 390, 0.95, 1.3) : clamp(ch / 540, 0.74, 1.6);
   document.documentElement.style.setProperty("--s", ui.toFixed(3));
   (tall ? $("app") : stage).appendChild(panel);
   (tall ? panel : stage).appendChild($("hint"));

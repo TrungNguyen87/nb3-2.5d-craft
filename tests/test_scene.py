@@ -192,6 +192,12 @@ class TestSceneFile(Workspace):
         with self.assertRaises(ValueError):
             scene.init(folder, log=lambda *a: None)
 
+    def test_a_letter_without_messages_speaks_the_scenes_language(self):
+        data = the_scene()
+        del data["flyer"]["messages"]
+        data["text"] = {"caught": "Une carte pour toi !"}
+        self.assertEqual(scene.validate(data, self.folder)["flyer"]["messages"], ["Une carte pour toi !"])
+
     def test_shipped_sample_scene_is_well_formed(self):
         path = ROOT / "samples" / "scene" / "scene.json"
         data = living.read_json(path.read_text(encoding="utf-8"))
@@ -297,6 +303,122 @@ class TestPieces(unittest.TestCase):
         self.assertEqual(small["glows"][0]["radius"], 4)
         self.assertEqual(rig["anchor"], [50, 190])
 
+    def test_only_a_layer_meant_to_span_the_walk_is_called_too_narrow(self):
+        def clear(size, *paint):
+            picture = Image.new("RGBA", size, (0, 0, 0, 0))
+            for kind, box in paint:
+                getattr(ImageDraw.Draw(picture), kind)(box, fill=(150, 110, 70, 255))
+            return picture
+
+        cases = [(False, "sails", clear((100, 100), ("line", (15, 15, 85, 85)), ("line", (15, 85, 85, 15)))),
+                 (False, "sails cut close", clear((100, 100), ("line", (0, 0, 99, 99)), ("line", (0, 99, 99, 0)))),
+                 (True, "planks that stop short", clear((200, 40), ("rectangle", (0, 10, 199, 39)))),
+                 (True, "narrow hills", clear((200, 160), ("ellipse", (20, 90, 180, 200)))),
+                 (True, "a narrow sky", Image.new("RGB", (200, 100), (120, 180, 240)))]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "layer.png"
+            layer = {"path": path, "depth": 1.0, "x": 0.0, "y": 0.0, "front": False, "drift": 0.0,
+                     "drift_seconds": 80.0, "living": None}
+            for warns, what, picture in cases:
+                picture.save(path)
+                notes = []
+                scene._layer({"view": [320, 160], "world": 640.0}, layer, notes.append)
+                self.assertEqual(any("at both ends" in note for note in notes), warns, what)
+
+    def test_sample_walkway_is_whole(self):
+        folder = ROOT / "samples" / "scene"
+        if not (folder / "walkway.png").is_file():
+            self.skipTest("the sample art is not here")
+        data = living.read_json((folder / "scene.json").read_text(encoding="utf-8"))
+        layer = next(layer for layer in data["layers"] if layer["image"] == "walkway.png")
+        with Image.open(folder / "walkway.png") as picture:
+            alpha = np.array(picture.convert("RGBA"))[..., 3]
+        self.assertEqual(int((alpha[0] > 0).sum()), 0, "grass and flowers are cut off at the top edge")
+        self.assertEqual(layer["y"] + alpha.shape[0], data["view"][1], "it no longer ends at the view's bottom")
+
+    def test_sample_robot_keeps_its_name(self):
+        data = living.read_json((ROOT / "samples" / "scene" / "scene.json").read_text(encoding="utf-8"))
+        robot = next(r for r in data["residents"] if r["picture"].endswith("robot.png"))
+        self.assertEqual(robot["name"], "Bolt")
+
+
+# runtime.js in Node with a make-believe page: enough of the DOM to run the walk and read the card
+PRETEND_PAGE = r"""
+const fs = require("fs");
+const [runtime, input] = process.argv.slice(2);
+const {data, size, steps} = JSON.parse(fs.readFileSync(input, "utf8"));
+const none = () => {};
+const brush = new Proxy({}, {get: () => () => ({addColorStop: none}), set: () => true});
+const element = () => ({textContent: "", hidden: false, on: {}, classList: {add: none, remove: none, toggle: none},
+  style: {setProperty(key, value) { this[key] = value; }}, getContext: () => brush, appendChild: none,
+  getBoundingClientRect: () => ({left: 0, top: 0, width: 0, height: 0, bottom: 0}),
+  addEventListener(type, heard) { this.on[type] = heard; }});
+const byId = {}, $ = (id) => byId[id] || (byId[id] = element());
+$("scene-data").textContent = JSON.stringify(data);
+global.document = {getElementById: $, documentElement: element(), body: element(), addEventListener: none};
+global.window = {innerWidth: size[0], innerHeight: size[1], devicePixelRatio: 1, addEventListener: none};
+global.Image = class { set src(_) { this.width = 36; this.height = 24; queueMicrotask(() => this.onload()); } };
+const frames = [];
+global.requestAnimationFrame = (frame) => frames.push(frame);
+require(runtime);
+setTimeout(() => {
+  let now = 0;
+  const read = () => ({...window.chibiScene.state(), ui: +document.documentElement.style["--s"],
+    text: $("card-text").textContent, button: $("action").textContent});
+  const out = [{...read(), seen: []}];
+  for (const [step, seconds] of steps) {
+    if (step === "press") $("action").on.click();
+    const seen = new Set();
+    for (let i = 0; i < 20 * (seconds || 0); i++) { frames.shift()((now += 50)); seen.add(read().card); }
+    out.push({...read(), seen: [...seen]});
+  }
+  console.log(JSON.stringify(out));
+}, 20);
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TestRuntime(Workspace):
+    def run_page(self, x, spot, steps=(), size=(1280, 720), view=(1080, 540)):
+        """A 3000 px walk through areas A, B and C with the postcard at `spot` and the player at x."""
+        data = json.loads(json.dumps(self.data))
+        data.update(view=list(view), world=3000, walk=[60, 2940], layers=[], residents=[], particles=[],
+                    areas=[{"x": 0, "name": "A", "note": ""}, {"x": 800, "name": "B", "note": "Fruit"},
+                           {"x": 1950, "name": "C", "note": ""}])
+        data["player"].update(x=x, speed=900)
+        data["flyer"]["spots"] = [[spot, 190]]
+        (self.folder / "pretend.js").write_text(PRETEND_PAGE, encoding="utf-8")
+        given = {"data": data, "size": list(size), "steps": list(steps)}
+        (self.folder / "pretend.json").write_text(json.dumps(given), encoding="utf-8")
+        done = subprocess.run([shutil.which("node"), str(self.folder / "pretend.js"),
+                               str(ROOT / "kit" / "scene" / "runtime.js"), str(self.folder / "pretend.json")],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_the_card_holds_still_while_the_player_does(self):
+        # the postcard bobs to and fro about a place just at the edge of "near"
+        after = self.run_page(1375, 1900, [("wait", 30)])[1]
+        self.assertEqual(len(after["seen"]), 1, after["seen"])
+
+    def test_the_button_goes_where_the_card_says(self):
+        start, there = self.run_page(100, 2450, [("press", 6)])
+        self.assertEqual((start["text"], start["button"]), ("Last seen near C.", "Stroll to C"))
+        self.assertAlmostEqual(there["x"], 2450, delta=1)
+        self.assertEqual(there["button"], "Catch it")
+
+    def test_the_card_never_sends_you_to_where_you_are(self):
+        here, caught = self.run_page(1000, 1900, [("press", 6)])
+        self.assertEqual((here["area"], here["text"], here["button"]), ("B", "Fruit", "Catch it"))
+        self.assertEqual(caught["letters"], 1)
+
+    def test_words_keep_their_size_whatever_the_view_height(self):
+        for size in ((1280, 720), (1000, 850), (390, 844)):
+            small = self.run_page(100, 2450, size=size)[0]
+            large = self.run_page(100, 2450, size=size, view=(1920, 1080))[0]
+            self.assertAlmostEqual(large["ui"], small["ui"], places=3, msg=str(size))
+            self.assertGreaterEqual(large["ui"], 0.95, str(size))
+
 
 class TestPreviewAndCommands(Workspace):
     def test_preview_places_layers_by_depth(self):
@@ -314,12 +436,24 @@ class TestPreviewAndCommands(Workspace):
         code, text = quiet(cli.main, ["scene", "build", str(self.folder / "scene.json"), "-o", str(out)])
         self.assertEqual(code, 0, text)
         self.assertIn("works from the file", text)
+        self.assertIn("catch the postcard", text)
         self.assertTrue((out / "index.html").is_file())
         code, text = quiet(cli.main, ["scene", "build", str(self.folder / "nowhere")])
         self.assertEqual(code, 2, text)
         self.assertIn("scene init", text)
         code, text = quiet(cli.main, ["scene"])
         self.assertEqual(code, 0, text)
+
+    def test_build_speaks_of_the_postcard_only_when_there_is_one(self):
+        data = the_scene()
+        del data["flyer"]
+        data["residents"] = []
+        (self.folder / "quiet.json").write_text(json.dumps(data), encoding="utf-8")
+        code, text = quiet(cli.main, ["scene", "build", str(self.folder / "quiet.json"), "-o",
+                                      str(self.folder / "quiet")])
+        self.assertEqual(code, 0, text)
+        self.assertIn("drag the sky", text)
+        self.assertNotIn("postcard", text)
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_runtime_parses(self):

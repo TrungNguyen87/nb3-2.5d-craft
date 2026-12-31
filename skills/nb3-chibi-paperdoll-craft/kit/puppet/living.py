@@ -217,14 +217,22 @@ def fill_behind(pixels, hole):
     Each pixel takes the middle colour of what lies eight ways from it, so edges stay
     fairly clean, and the result is softened. Soft on purpose: behind a moving thing
     a quiet haze looks calm, invented detail does not.
+
+    Where the thing stands on a clear layer with mostly nothing round it, there is nothing
+    past the picture's edges either, and that counts as a way too: nothing is made up.
     """
-    if not hole.any() or hole.all():
+    rest = pixels[..., 3][~hole]
+    # 1: a border of nothing round the picture
+    edge = int((pixels[..., 3] == 0).any() and (not rest.size or (rest == 0).mean() > 0.5))
+    if not hole.any() or (hole.all() and not edge):
         return pixels.copy()
     values = _premultiplied(pixels)
     ys, xs = np.nonzero(hole)
-    ways = [_seen(values, ~hole, dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
-    colours = np.stack([colour[ys, xs] for colour, _ in ways], axis=1)               # n x 8 x 4
-    near = np.stack([1.0 / far[ys, xs] for _, far in ways], axis=1).astype(np.float32)   # 0: nothing
+    around = np.pad(values, ((edge, edge), (edge, edge), (0, 0)))
+    known = np.pad(~hole, edge, constant_values=True)
+    ways = [_seen(around, known, dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+    colours = np.stack([colour[ys + edge, xs + edge] for colour, _ in ways], axis=1)     # n x 8 x 4
+    near = np.stack([1.0 / far[ys + edge, xs + edge] for _, far in ways], axis=1).astype(np.float32)   # 0: nothing
     apart = np.stack([np.abs(colours - colours[:, i:i + 1]).sum(axis=2) for i in range(8)], axis=1)
     cost = np.where(near > 0, (apart * near[:, None, :]).sum(axis=2), np.inf)
     values[ys, xs] = colours[np.arange(ys.size), cost.argmin(axis=1)]
@@ -1103,7 +1111,8 @@ def check(rgba, spec, seconds=4.0, fps=12):
             problems.append(f"{m.name}: amount {m.amount:g} will look rubbery; stay near 1")
         if isinstance(m, _Object):
             share = m.mask.sum() / motion.size
-            if share > 0.06:
+            shows = m.fill[:, 3].sum() / 255.0 / motion.size     # clear fill cannot be seen: nothing is behind
+            if shows > 0.06:
                 problems.append(f"{m.name}: lifts {share:.0%} of the picture; so much fill behind it will show")
             if m.kind == "spin" and (m.turns % 1.0):
                 alike = m.region.get("count") or 1
