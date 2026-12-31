@@ -54,7 +54,7 @@ What is chosen when you leave a key out:
 | Key | Choice |
 |---|---|
 | `part` | with a grip, the arm at the circle; behind, the head if most of it is above the neck, else the body; in front, the part under most of it |
-| `fit` | `cloth` for a front item that lies mostly on the body and across several parts, else `solid`. Ignored for items with `role` or `grip` and for behind items |
+| `fit` | `cloth` for a front item that lies mostly on the body and across several parts (and less than half on one arm or foot), else `solid`. Ignored for items with `role` or `grip` and for behind items |
 | `pivot` | the grip centre; `sway` its top; `hat` just above its lower edge; `wing` and `tail` the end at the body; else its middle |
 
 `glows` and `fx` have the fields of a [rig](rigging.md#the-fields). Their points are body pixels. On a white backdrop give a glow `"spill": 0.1`, or it can read as a smudge.
@@ -83,15 +83,16 @@ From back to front:
 | `follows head`, `follows body` | painted on and moves as one piece with that part | hat, hair, glasses, vest | `part` |
 | `follows foot_left and foot_right` | two pieces in one painting, each with its own part | boots, gloves | `part` puts both on one |
 | `bends with the body under it` | cloth: each spot moves as what lies under it | shirt, dress, trousers | `"fit": "solid"` |
+| `follows ... ; the rest bends with the body under it` | some pieces solid, some cloth | boots painted together with a shirt | separate items |
 | `held, swings with arm_right` | own layer, turns with the arm | staff, sword, shield | `grip`, or `part` with `"role": "item"` |
 | `behind, sways on body` | own layer under the body, sways | cape | `"role": "sway"` |
 | `behind, rides on body` | own layer under, moves with that part | backpack, quiver | `part` |
 | `bobs like a hat on head` | own layer, lags behind the head | loose hat | `"role": "hat"` |
 | `flaps on body`, `wags on body` | wings, a tail | wings, tail | `role` |
 
-The kit calls a front item cloth when most of it lies on the body and across more than one part. Two cases need a hand:
+The kit calls a front item cloth when most of it lies on the body, across more than one part, and less than half of it on any one arm or foot. Pieces that lie on different parts are judged one by one. Two cases need a hand:
 
-- Pairs. Give boots and gloves `"fit": "solid"`. Each piece then follows the part under most of it. Left to the kit they can become cloth, and cloth boots stretch when the feet step. A tall boot that lies more on the leg than on the foot prints `follows body`: make the two boots two items and give each its `part`.
+- Pairs. Boots and gloves painted two in one picture need no key: each follows its own foot or arm. Keep the two apart; touching, they count as one thing. A tall boot that lies more on the leg than on the foot is not taken for a boot (it prints `follows body` or `bends with the body under it`): make the two boots two items and give each its `part`.
 - Long skirts. Cloth that reaches down over the feet is dragged by the steps. Keep the hem above the feet, or use `"fit": "solid"`. The item then moves as one piece with the body, sleeves too.
 
 ## Grips

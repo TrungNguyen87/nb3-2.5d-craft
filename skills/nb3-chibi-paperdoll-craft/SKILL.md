@@ -136,7 +136,7 @@ Paths are relative to the folder of `wardrobe.json`. An outfit is put on in the 
 | a loose hat that should lag behind | `"role": "hat"` | bobs on the head |
 | shirt, vest, dress, trousers | none | moves with what it covers |
 | long skirt or robe down over the feet | `"fit": "solid"` | moves as one piece; the feet step under it |
-| boots or gloves, two in one picture | `"fit": "solid"` | each follows its own foot or arm |
+| boots or gloves, two in one picture | none | each follows its own foot or arm |
 | staff, sword, wand, lantern | `"grip": [x, y, radius]` on the fist | swings with that arm, fingers over the handle |
 | shield or bag on an arm | `"part": "arm_left"`, `"role": "item"`, `"pivot": [x, y]` | swings with that arm |
 | cape, long hair at the back | `"layer": "behind"`, `"role": "sway"` | hangs behind and sways |

@@ -141,7 +141,7 @@ python3 $S/scripts/chibi.py sheets animate art/props/lamp.png --clips pulse -o a
 
 Without `--clips` you get all five. Each comes as a WebP to look at and a sprite sheet (`.png` with `.json`) for a game, in `anim/` beside the props. Other formats, size and shadows: [output files](references/sheets.md#output-files).
 
-For glows, swinging leaves or a flickering flame, write a [rig file](references/sheets.md#rig-files) beside the prop. Without glows `pulse` can hardly be seen. `spin` turns a prop around its anchor: if the cross is off-centre, [move it](references/sheets.md#anchors) first.
+For glows, swinging leaves or a flickering flame, write a [rig file](references/sheets.md#rig-files) beside the prop. Without glows `pulse` can hardly be seen. `spin` turns a prop about its own middle, on the anchor's floor line.
 
 **Watch every loop.** The prop must still look like the painting.
 

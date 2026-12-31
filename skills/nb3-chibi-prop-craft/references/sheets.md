@@ -108,7 +108,7 @@ It does not find a hole in pale paint, a scrap of a neighbour's shadow or a wron
 
 Both fixes use only the sheet's own pixels. A new `sheets cut` into the same folder undoes them.
 
-The `box` in `props.json` is the rectangle of the prop on the sheet. It has the same pixels as `<name>.png`, so a point read off the PNG means the same in both. To read points, write the prop's [rig file](#rig-files), then draw its grid:
+The `box` in `props.json` is the rectangle of the prop on the sheet. It has the same pixels as `<name>.png`, so a point read off the PNG means the same in both. To read points, draw its grid (a prop listed in `props.json` needs no rig file):
 
 ```bash
 python3 $S/scripts/chibi.py overlay art/props/shield.png
@@ -161,7 +161,7 @@ Two ways to change it:
 | `anchor` in `props.json` | until the next cut |
 | `"anchor": [x, y]` in `<name>.rig.json` | stays after a new cut, and wins over `props.json`; `preview.png` does not show it |
 
-`bounce` squashes onto the anchor and `spin` turns around it. Before a spin, set the anchor's `x` to the middle of the object, or the prop swings from side to side as it turns.
+`bounce` squashes onto the anchor. `spin` turns a prop about its own middle, on the anchor's floor line.
 
 ## Moving
 
@@ -211,7 +211,7 @@ Frame `i` is the rectangle that starts at `frames[i]` and is `frame_width` by `f
 
 ## Rig files
 
-`<name>.rig.json` beside the prop. `sheets animate` needs one only for glows, swinging parts, flames or your own anchor. `overlay`, `relief` and the plain `animate` command should have one too: without it they guess a character. The smallest rig file is complete:
+`<name>.rig.json` beside the prop. `sheets animate` needs one only for glows, swinging parts, flames or your own anchor. `relief` and the plain `animate` command should have one too: without it they guess a character. The smallest rig file is complete:
 
 ```json
 {"size": [250, 330]}
@@ -219,7 +219,7 @@ Frame `i` is the rectangle that starts at `frames[i]` and is `frame_width` by `f
 
 `size` is the size of the PNG, as in `props.json`. A new cut keeps your rig files and warns when one no longer fits.
 
-Read coordinates off the grid that `overlay` draws. Without a rig file it draws a guessed character rig instead, which is no use for a thing.
+Read coordinates off the grid that `overlay` draws. For a prop listed in `props.json` it needs no rig file: it shows the grid, the anchor `sheets animate` uses (the black cross) and whatever your rig file adds.
 
 | Key | Does |
 |---|---|
@@ -244,7 +244,7 @@ Swinging leaves for the sample plant, `plant.rig.json`. The polygon takes the le
             "polygon": [[0, 0], [304, 0], [304, 182], [172, 186], [150, 212], [108, 212], [88, 186], [0, 182]]}]}
 ```
 
-A flame is `"fx": [{"kind": "flame", "polygon": [[x, y], ...], "anchor": "bottom"}]`. It moves the bright, coloured paint inside the polygon. Thin dark lines that cross it bend with it: around the sample lantern's flame the bar turns wavy. Keep the polygon clear of such lines, or use a glow only.
+A flame is `"fx": [{"kind": "flame", "polygon": [[x, y], ...], "anchor": "bottom"}]`. It moves the bright, coloured paint inside the polygon. Grey and dark paint, such as the sample lantern's bar, is held still, and the flame stops short of it.
 
 More on the fields: [rigging](rigging.md).
 

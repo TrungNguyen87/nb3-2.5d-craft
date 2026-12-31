@@ -30,13 +30,13 @@ Coordinates are pixels of the original picture. The grid is numbered along the t
 
 "left" and "right" mean **as seen on screen**, not the character's own.
 
-Part outlines hide the grid under them. To read numbers inside a part, such as the eyes, draw the grid alone. Make a file `grid.json` that holds only the picture's size, `{"size": [1024, 1024]}`, and zoom:
+To read numbers in a small area, such as the eyes, zoom:
 
 ```bash
-python3 $S/scripts/chibi.py overlay hero.png --rig grid.json --crop 440,360,740,500
+python3 $S/scripts/chibi.py overlay hero.png --crop 440,360,740,500
 ```
 
-It writes `hero_overlay_crop.png` beside `grid.json`.
+It writes `hero_overlay_crop.png` beside the rig.
 
 What the guess often gets wrong:
 
@@ -119,7 +119,7 @@ Keys you can add to a part:
 - **Pivots** go on the joint: the neck, the shoulder, the gripping hand, the top of the boot.
 - **Eyes:** the oval covers the whole eye, whites and lashes, not the eyebrow. Without eyes the character cannot blink.
 - **Glows:** `spill` 1 lets light into the air (lantern, flame); 0 keeps it on the paint (a rune on steel). On a white backdrop use 0 to 0.2, or the glow reads as a smudge. `cast` throws its stars from the **first** glow in the list.
-- **Effects (`fx`):** the polygon goes round the effect only. `flame` and `lightning` move only bright, strong colour inside it; `ripple` moves everything inside. `anchor` is the side that holds still: `bottom` for flames, `top` for drips (`ripple`), `none` for crackle.
+- **Effects (`fx`):** the polygon goes round the effect only. `flame` and `lightning` move only bright, strong colour inside it (grey and dark paint, such as a blade or a bar, is held still); `ripple` moves everything inside. `anchor` is the side that holds still: `bottom` for flames, `top` for drips (`ripple`), `none` for crackle.
 
 ## Two hands and unusual bodies
 
