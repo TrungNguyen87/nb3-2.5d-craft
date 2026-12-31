@@ -1,0 +1,389 @@
+"""The rig: which pixels are the hat, the head, the arms, the feet, and where they turn.
+
+A rig is a small JSON file next to the picture. `propose` guesses one from the
+silhouette; `overlay` draws it on the picture so that an agent (or a person) can
+look, correct the numbers and look again. Coordinates are picture pixels.
+"""
+
+import json
+import math
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage
+
+ROLES = ("body", "head", "hat", "arm", "item", "foot", "tail", "wing", "sway", "prop")
+Z_BY_ROLE = {"foot": -2, "wing": -1, "tail": -1, "body": 0, "prop": 0, "sway": 1, "head": 2, "hat": 3, "arm": 4, "item": 5}
+FEATHER_BY_ROLE = {"foot": 0.012, "hat": 0.016, "head": 0.022, "arm": 0.028, "item": 0.012, "tail": 0.02,
+                   "wing": 0.02, "sway": 0.05, "body": 0.02, "prop": 0.02}
+VIEWS = ("front", "three_quarter", "side", "back")
+FACINGS = ("camera", "right", "left", "away")
+FX_KINDS = ("flame", "lightning", "ripple")
+
+
+class RigError(ValueError):
+    pass
+
+
+def validate(rig):
+    """Fill defaults, check names and numbers. Returns a new dict."""
+    if not isinstance(rig, dict):
+        raise RigError("a rig is a JSON object")
+    out = dict(rig)
+    size = out.get("size")
+    if not (isinstance(size, (list, tuple)) and len(size) == 2 and min(size) > 0):
+        raise RigError('rig needs "size": [width, height] of the picture it was made for')
+    w, h = size
+    out.setdefault("version", 1)
+    out.setdefault("view", "front")
+    out.setdefault("facing", {"front": "camera", "back": "away"}.get(out["view"], "right"))
+    if out["view"] not in VIEWS:
+        raise RigError(f'"view" is one of {VIEWS}, not {out["view"]!r}')
+    if out["facing"] not in FACINGS:
+        raise RigError(f'"facing" is one of {FACINGS}, not {out["facing"]!r}')
+    out.setdefault("anchor", [w / 2, h - 1])
+    out.setdefault("height", h)
+    out.setdefault("eyes", [])
+    out.setdefault("glows", [])
+    out.setdefault("sparkles", "auto")
+    out.setdefault("fx", [])
+    for f in out["fx"]:
+        if f.get("kind", "flame") not in FX_KINDS or len(f.get("polygon", ())) < 3:
+            raise RigError(f'each fx needs "kind" (one of {FX_KINDS}) and a "polygon" with three or more points')
+
+    parts, names = [], set()
+    for i, p in enumerate(out.get("parts", [])):
+        p = dict(p)
+        name = p.get("name")
+        if not name or name in names or name == "root":
+            raise RigError(f"part {i}: every part needs its own name (not {name!r})")
+        names.add(name)
+        role = p.get("role", name.split("_")[0])
+        if role not in ROLES:
+            raise RigError(f'part "{name}": role is one of {ROLES}, not {role!r}')
+        p["role"] = role
+        p.setdefault("side", None)
+        if p["side"] not in (None, "left", "right"):
+            raise RigError(f'part "{name}": side is "left" or "right" as seen on screen, not {p["side"]!r}')
+        if role != "body":
+            poly = p.get("polygon")
+            if not (isinstance(poly, list) and len(poly) >= 3 and all(len(q) == 2 for q in poly)):
+                raise RigError(f'part "{name}": needs "polygon": [[x, y], ...] with at least three points')
+        pivot = p.get("pivot")
+        if pivot is None:
+            raise RigError(f'part "{name}": needs "pivot": [x, y], the point it turns around')
+        if not (-0.2 * w <= pivot[0] <= 1.2 * w and -0.2 * h <= pivot[1] <= 1.2 * h):
+            raise RigError(f'part "{name}": pivot {pivot} is far outside the picture')
+        p.setdefault("z", Z_BY_ROLE[role])
+        p.setdefault("feather", FEATHER_BY_ROLE[role])
+        parts.append(p)
+    if not any(p["role"] == "body" for p in parts):
+        parts.insert(0, {"name": "body", "role": "body", "side": None, "pivot": list(out["anchor"]),
+                         "z": 0, "feather": FEATHER_BY_ROLE["body"]})
+    by_name = {p["name"]: p for p in parts}
+    for p in parts:
+        parent = p.get("parent") or default_parent(p, parts)
+        if parent != "root" and parent not in by_name:
+            raise RigError(f'part "{p["name"]}": unknown parent "{parent}"')
+        p["parent"] = parent
+    for p in parts:                                    # no loops
+        seen, q = set(), p
+        while q["parent"] != "root":
+            if q["name"] in seen:
+                raise RigError(f'part "{p["name"]}": its parents form a circle')
+            seen.add(q["name"])
+            q = by_name[q["parent"]]
+    out["parts"] = parts
+    for e in out["eyes"]:
+        if len(e.get("center", ())) != 2 or len(e.get("radius", ())) != 2:
+            raise RigError('each eye needs "center": [x, y] and "radius": [rx, ry]')
+    for g in out["glows"]:
+        if len(g.get("center", ())) != 2 or not g.get("radius"):
+            raise RigError('each glow needs "center": [x, y] and "radius": r')
+        g.setdefault("color", "#ffd86a")
+    return out
+
+
+def default_parent(part, parts):
+    names = {p["role"]: p["name"] for p in parts}
+    role = part["role"]
+    body = names.get("body", "root")
+    if role == "body":
+        return "root"
+    if role in ("foot", "prop"):
+        return "root"
+    if role == "hat":
+        return names.get("head", body)
+    if role == "item":
+        for p in parts:
+            if p["role"] == "arm" and p["side"] == part["side"]:
+                return p["name"]
+        return body
+    return body
+
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        return validate(json.load(f))
+
+
+def save(rig, path):
+    clean = {k: v for k, v in rig.items()}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(clean, f, indent=1)
+        f.write("\n")
+
+
+# ------------------------------------------------------------------ proposing
+
+def _hsv(rgb):
+    c = rgb.astype(np.float32) / 255.0
+    v = c.max(axis=2)
+    mn = c.min(axis=2)
+    s = np.where(v > 0, (v - mn) / np.maximum(v, 1e-6), 0)
+    return s, v
+
+
+def _main_body(mask):
+    labels, n = ndimage.label(mask, structure=np.ones((3, 3)))
+    if n == 0:
+        raise RigError("the picture is empty: nothing is opaque")
+    sizes = ndimage.sum(mask, labels, np.arange(1, n + 1))
+    return labels == (int(np.argmax(sizes)) + 1)
+
+
+def _extent(mask):
+    """Per row: width between the outermost pixels (0 for empty rows)."""
+    has = mask.any(axis=1)
+    left = np.argmax(mask, axis=1)
+    right = mask.shape[1] - 1 - np.argmax(mask[:, ::-1], axis=1)
+    return np.where(has, right - left + 1, 0), left, right
+
+
+def find_eyes(rgba, top, bottom, height):
+    """Two similar blobs side by side between rows top and bottom: glowing eyes on a
+    dark face, or dark eyes on a light face."""
+    rgb = rgba[..., :3]
+    opaque = rgba[..., 3] > 200
+    s, v = _hsv(rgb)
+    region = np.zeros(opaque.shape, bool)
+    region[max(0, int(top)):int(bottom)] = True
+    candidates = (
+        ("glow", (v > 0.82) & (s > 0.25), lambda ring_v: ring_v < 0.45),
+        ("dark", (v < 0.34), lambda ring_v: ring_v > 0.55),
+    )
+    for kind, m, ring_ok in candidates:
+        m = ndimage.binary_opening(m & opaque & region)
+        labels, n = ndimage.label(m)
+        blobs = []
+        for i in range(1, n + 1):
+            ys, xs = np.nonzero(labels == i)
+            area = len(ys)
+            if area < max(4, (height * 0.012) ** 2) or area > (height * 0.14) ** 2:
+                continue
+            bw, bh = xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
+            if bw > 2.2 * bh or bh > 3.0 * bw or area < 0.5 * bw * bh:
+                continue
+            blob = labels == i
+            ring = ndimage.binary_dilation(blob, iterations=max(2, int(height * 0.02))) & ~ndimage.binary_dilation(blob) & opaque
+            if ring.sum() < 4 or not ring_ok(float(np.median(v[ring]))):
+                continue
+            blobs.append((area, float(xs.mean()), float(ys.mean()), bw / 2 + 0.5, bh / 2 + 0.5))
+        best, score = None, 1e9
+        for i, a in enumerate(blobs):
+            for b in blobs[i + 1:]:
+                dx, dy = abs(a[1] - b[1]), abs(a[2] - b[2])
+                ratio = max(a[0], b[0]) / min(a[0], b[0])
+                if dy > 0.045 * height or not 0.07 * height < dx < 0.45 * height or ratio > 3.0:
+                    continue
+                sc = dy / height + 0.05 * (ratio - 1) - 0.1 * min(a[0], b[0]) / height ** 2 * 100
+                if sc < score:
+                    best, score = (a, b), sc
+        if best:
+            eyes = sorted(best, key=lambda e: e[1])
+            return [{"center": [round(e[1], 1), round(e[2], 1)], "radius": [round(e[3], 1), round(e[4], 1)]} for e in eyes]
+    return []
+
+
+def find_glows(rgba, height, skip):
+    """Bright, saturated blobs that are not eyes: crystals, lanterns, sparkles."""
+    rgb = rgba[..., :3]
+    s, v = _hsv(rgb)
+    m = (v > 0.88) & (s > 0.42) & (rgba[..., 3] > 150)
+    labels, n = ndimage.label(ndimage.binary_closing(m, iterations=1))
+    out = []
+    for i in range(1, n + 1):
+        ys, xs = np.nonzero(labels == i)
+        area = len(ys)
+        if area < (height * 0.025) ** 2 or area > (height * 0.2) ** 2:
+            continue
+        cx, cy = float(xs.mean()), float(ys.mean())
+        if any(math.hypot(cx - e["center"][0], cy - e["center"][1]) < max(e["radius"]) * 2 for e in skip):
+            continue
+        col = np.median(rgb[ys, xs], axis=0)
+        out.append((area, {"center": [round(cx, 1), round(cy, 1)], "radius": round(math.sqrt(area / math.pi), 1),
+                           "color": "#%02x%02x%02x" % tuple(int(c) for c in col)}))
+    out.sort(key=lambda g: -g[0])
+    return [g for _, g in out[:4]]
+
+
+def propose(rgba, view="front", facing=None):
+    """A first rig from the silhouette of a chibi: big head (maybe a hat), small
+    body, two feet. Look at the overlay and correct it."""
+    h_img, w_img = rgba.shape[:2]
+    mask = _main_body(rgba[..., 3] > 128)
+    ys, xs = np.nonzero(mask)
+    y0, y1 = int(ys.min()), int(ys.max())
+    H = y1 - y0 + 1
+    if H < 24:
+        raise RigError(f"the figure is only {H} pixels tall: too small to rig")
+    ext, left, right = _extent(mask)
+    smooth = ndimage.uniform_filter1d(ext.astype(np.float32), max(3, H // 40))
+
+    feet_top = int(y1 - 0.08 * H)
+    fy, fx = np.nonzero(mask[feet_top:y1 + 1])
+    cx = float(np.median(fx)) if len(fx) else float(xs.mean())
+    anchor = [round(cx, 1), y1]
+
+    # the hat brim: the widest row of the upper part, then a sharp narrowing
+    upper = smooth[y0:y0 + int(0.6 * H)]
+    brim = y0 + int(np.argmax(upper))
+    hat_end = None
+    wide = smooth[brim]
+    for y in range(brim, y0 + int(0.72 * H)):
+        if smooth[y] < 0.74 * wide:
+            hat_end = y
+            break
+    # a hat brim sits high and ends high; a wide row further down is a weapon or a cape
+    if hat_end is not None and ((brim - y0) < 0.04 * H or brim > y0 + 0.46 * H or hat_end > y0 + 0.6 * H):
+        hat_end = None
+    search_lo = hat_end if hat_end is not None else y0 + int(0.34 * H)
+    search_hi = y0 + int(0.7 * H)
+    if search_hi - search_lo > 3:
+        band = smooth[search_lo:search_hi]
+        neck = search_lo + int(np.argmin(band))
+        if neck - search_lo < 0.04 * H:
+            neck = y0 + int(0.56 * H)
+    else:
+        neck = y0 + int(0.56 * H)
+    neck = max(neck, (hat_end or y0) + int(0.14 * H))
+    neck = min(neck, y0 + int(0.66 * H))
+
+    rows = mask[neck:feet_top]
+    half = float(np.median(ext[neck:feet_top][ext[neck:feet_top] > 0])) / 2 if rows.any() else 0.3 * H
+    head_half = float(ext[min(hat_end or y0, neck - 1):neck].max() or 1) / 2
+    head_half = min(head_half, 0.45 * H)
+
+    def rect(x_a, y_a, x_b, y_b):
+        return [[round(x_a, 1), round(y_a, 1)], [round(x_b, 1), round(y_a, 1)],
+                [round(x_b, 1), round(y_b, 1)], [round(x_a, 1), round(y_b, 1)]]
+
+    # eyes first: a wide brim may hang lower at its sides than the face does
+    eyes = find_eyes(rgba, y0 + 0.15 * H, neck, H)
+    parts = [{"name": "body", "role": "body", "pivot": [anchor[0], feet_top]}]
+    head_top = hat_end if hat_end is not None else y0 - 2
+    face = None
+    if hat_end is not None and eyes:
+        eye_top = min(e["center"][1] - e["radius"][1] for e in eyes) - 0.07 * H
+        if eye_top < hat_end:
+            face = (min(e["center"][0] - e["radius"][0] for e in eyes) - 0.07 * H,
+                    max(e["center"][0] + e["radius"][0] for e in eyes) + 0.07 * H, eye_top)
+            head_top = eye_top
+    parts.append({"name": "head", "role": "head", "pivot": [anchor[0], neck],
+                  "polygon": rect(cx - max(head_half, half) - 2, head_top, cx + max(head_half, half) + 2, neck)})
+    if hat_end is not None:
+        band = mask[y0:hat_end]
+        hx = np.nonzero(band)[1]
+        a, b = float(hx.min()) - 2, float(hx.max()) + 2
+        shape = rect(a, y0 - 2, b, hat_end)
+        if face:                                     # leave the face out of the hat
+            fa, fb, top = face
+            shape = [[round(v, 1) for v in q] for q in
+                     ([a, y0 - 2], [b, y0 - 2], [b, hat_end], [fb, hat_end], [fb, top], [fa, top], [fa, hat_end], [a, hat_end])]
+        parts.append({"name": "hat", "role": "hat", "pivot": [anchor[0], min(hat_end - 0.06 * H, head_top)],
+                      "polygon": shape})
+    arm_bottom = neck + 0.62 * (feet_top - neck)
+    inner = 0.55 * half
+    for side, sign in (("left", -1), ("right", 1)):
+        outer = cx + sign * (half + 0.25 * H)
+        parts.append({"name": f"arm_{side}", "role": "arm", "side": side,
+                      "pivot": [round(cx + sign * inner, 1), round(neck + 0.05 * H, 1)],
+                      "polygon": [[round(cx + sign * inner, 1), round(neck + 0.02 * H, 1)],
+                                  [round(outer, 1), round(neck + 0.02 * H, 1)],
+                                  [round(outer, 1), round(arm_bottom, 1)],
+                                  [round(cx + sign * inner * 1.2, 1), round(arm_bottom, 1)]]})
+    foot_rows = mask[feet_top:y1 + 1]
+    fxs = np.nonzero(foot_rows)[1]
+    if len(fxs):
+        lo, hi = float(fxs.min()), float(fxs.max())
+        for side, a, b in (("left", lo - 2, cx), ("right", cx, hi + 2)):
+            if b - a > 2:
+                parts.append({"name": f"foot_{side}", "role": "foot", "side": side,
+                              "pivot": [round((a + b) / 2, 1), feet_top],
+                              "polygon": rect(a, feet_top + 0.01 * H, b, y1 + 3)})
+    glows = find_glows(rgba, H, eyes)
+    if not facing:
+        facing = {"front": "camera", "back": "away"}.get(view, "right")
+    return validate({"version": 1, "size": [w_img, h_img], "view": view, "facing": facing,
+                     "anchor": anchor, "height": H, "parts": parts, "eyes": eyes, "glows": glows,
+                     "sparkles": "auto"})
+
+
+# ------------------------------------------------------------------ looking
+
+COLOURS = [(230, 60, 60), (40, 130, 230), (30, 170, 90), (230, 150, 30), (150, 80, 220), (0, 170, 170),
+           (220, 70, 160), (120, 130, 30), (90, 90, 90)]
+
+
+def overlay(rgba, rig, path=None, min_side=1200, crop=None, grid=True):
+    """The picture with its parts, pivots, eyes, glows, effects and anchor drawn on it,
+    over a grid numbered in picture pixels. crop=(x0, y0, x1, y1) zooms in."""
+    h, w = rgba.shape[:2]
+    x0, y0, x1, y1 = crop if crop else (0, 0, w, h)
+    x0, y0, x1, y1 = max(0, int(x0)), max(0, int(y0)), min(w, int(x1)), min(h, int(y1))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        raise RigError("crop is x0, y0, x1, y1 inside the picture")
+    k = max(1.0, min_side / max(x1 - x0, y1 - y0))
+    base = Image.new("RGBA", (x1 - x0, y1 - y0), (222, 226, 232, 255))
+    base.alpha_composite(Image.fromarray(rgba[y0:y1, x0:x1], "RGBA"))
+    base = base.resize((int((x1 - x0) * k), int((y1 - y0) * k)), Image.LANCZOS if k < 3 else Image.BICUBIC)
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+
+    def at(x, y):
+        return ((x - x0) * k, (y - y0) * k)
+
+    if grid:
+        step = next(s for s in (5, 10, 20, 25, 50, 100, 200, 500) if s * k >= 55)
+        for x in range(x0 - x0 % step, x1 + 1, step):
+            d.line([at(x, y0), at(x, y1)], fill=(0, 0, 0, 34))
+            d.text((at(x, y0)[0] + 2, 2), str(x), fill=(0, 0, 0, 255))
+        for y in range(y0 - y0 % step, y1 + 1, step):
+            d.line([at(x0, y), at(x1, y)], fill=(0, 0, 0, 34))
+            d.text((2, at(x0, y)[1] + 2), str(y), fill=(0, 0, 0, 255))
+
+    for i, p in enumerate(rig["parts"]):
+        col = COLOURS[i % len(COLOURS)]
+        if p.get("polygon"):
+            pts = [at(x, y) for x, y in p["polygon"]]
+            d.polygon(pts, fill=col + (30,), outline=col + (255,))
+            d.text((pts[0][0] + 3, pts[0][1] + 3), p["name"], fill=col + (255,))
+        px, py = at(*p["pivot"])
+        d.ellipse((px - 5, py - 5, px + 5, py + 5), fill=col + (255,), outline=(255, 255, 255, 255))
+    for e in rig["eyes"]:
+        (x, y), (rx, ry) = e["center"], e["radius"]
+        d.ellipse((*at(x - rx, y - ry), *at(x + rx, y + ry)), outline=(0, 255, 255, 255), width=2)
+    for g in rig["glows"]:
+        (x, y), r = g["center"], g["radius"]
+        d.ellipse((*at(x - r, y - r), *at(x + r, y + r)), outline=(255, 0, 255, 255), width=2)
+    for f in rig.get("fx", []):
+        pts = [at(x, y) for x, y in f["polygon"]]
+        d.line(pts + [pts[0]], fill=(255, 120, 0, 255), width=2)
+        d.text((pts[0][0] + 3, pts[0][1] - 12), f.get("kind", "flame"), fill=(255, 100, 0, 255))
+    ax, ay = at(*rig["anchor"])
+    d.line((ax - 14, ay, ax + 14, ay), fill=(0, 0, 0, 255), width=3)
+    d.line((ax, ay - 14, ax, ay + 4), fill=(0, 0, 0, 255), width=3)
+    base.alpha_composite(layer)
+    if path:
+        base.convert("RGB").save(path)
+    return base
