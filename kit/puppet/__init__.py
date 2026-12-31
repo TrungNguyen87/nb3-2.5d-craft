@@ -14,6 +14,8 @@ comes from the painting itself, and the rest frame is the painting, so the look 
     files     read a picture (or a cutout folder) and its rig
     relief    the same painting inflated into a textured 3D model (GLB) and an HTML viewer
     living    make a still scene move: water, foliage, flames, clouds, mills, weather
+    lift      take a painted thing out of its picture, and fill where it stood
+    cast      characters painted in a scene that breathe and wave, and walkers through it
     scene     a walkable 2.5D side-view page from layer paintings
     sheets    cut a sheet of painted props into separate props and make them move
     wardrobe  dress one painted body in painted items; every outfit moves

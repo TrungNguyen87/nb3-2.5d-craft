@@ -67,7 +67,7 @@ Any other key is an error. `character` and `walker` have keys of their own, [bel
 | `character` | someone in the painting breathes, blinks, waves | painted people and animals | | [traced closely](#character) |
 | `walker` | a character painted on its own walks a path and back | a passer-by | | [a path](#walker) |
 
-**Loose**: the rim of the region stays still, so leave some still paint around the thing. **Tight**: what is inside is lifted off the picture, so trace the object.
+**Loose**: the rim of the region stays still, so leave some still paint around the thing. **Tight**: what is inside is lifted off the picture, so trace the object. A trace a few pixels outside it is fine: the cut settles on the painted outline.
 
 `"kind": "snow"` (or another style) is short for particles of that style. A lamp or lantern is `glow`, not `flame`: `flame` would bend its shape.
 
@@ -139,10 +139,11 @@ A `character` breathes once in about 4 s and blinks every 3 or 4 s, and a `walke
 
 ## Float and spin: what is behind
 
-This goes for `swing` too, which moves only a few pixels and so shows very little of the fill. The object is lifted out and its place filled with a soft blend of the colours around it. At rest the object covers the fill. When it moves, the fill shows:
+This goes for `swing` too, which moves only a few pixels and so shows very little of the fill. The object is lifted out along its painted outline, the backdrop's colour is taken out of its soft edge, and its place is filled from the colours across the gap. Other lifted things are never borrowed from, and a `spin` leaves a small round hub where it is painted. At rest the object covers the fill. When it moves, the fill shows:
 
 - over plain sky it cannot be seen;
-- over a painted tower, wall or tree it is a soft smudge.
+- behind thin blades or cords, a straight edge or a stripe that passes behind them carries on;
+- behind a wide thing over a painted tower, wall or tree it is a soft smudge.
 
 In a walkable scene, avoid it: put the sails or the wheel on a clear layer of their own, over a painting that does not have them. Make that layer the same size as the one below and give it the same `depth`. Then nothing has to be guessed. To put a cut piece on such a layer, with its top left corner at 620, 40:
 

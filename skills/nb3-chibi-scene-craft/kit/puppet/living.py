@@ -18,12 +18,12 @@ the banner is. Each region then moves in its own calm, looping way:
     walker     a separate painted character walks a path through the picture (cast.py)
 
 What moves is the painting's own paint, moved; glow, flame, water and cloth also
-light or shade it a little. The only new paint is particles, a walker, and the soft
-blend of surrounding colours put behind a lifted object (never seen at rest). Nothing
-outside a region changes by a byte, every loop closes, and the first frame is the
-painting itself (a walker, snow, petals, leaves and fireflies are added to it). "phase"
-sets a region out of step with its neighbours; a "camera" then slides the finished
-frame by depth, as if the viewer moved a little.
+light or shade it a little. The only new paint is particles, a walker, and the fill
+drawn across behind a lifted object from the colours around it (never seen at rest).
+Nothing outside a region changes by a byte, every loop closes, and the first frame is
+the painting itself (a walker, snow, petals, leaves and fireflies are added to it).
+"phase" sets a region out of step with its neighbours; a "camera" then slides the
+finished frame by depth, as if the viewer moved a little.
 """
 
 import json
@@ -36,7 +36,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-from . import effects, export, matte
+from . import effects, export, lift, matte
 from .puppet import Animation
 
 TAU = 2.0 * math.pi
@@ -57,6 +57,7 @@ TINTS = {"petals": ("#ffc4d8", "#ffe3ec", "#ff9fbd"), "leaves": ("#9cc44a", "#c9
          "snow": ("#ffffff", "#e9f2ff"), "fireflies": ("#fff0a0", "#dcff94"),
          "sparkles": ("#fff3bd", "#ffffff", "#c9ecff")}
 CAST = ("character", "walker")                  # people of the painting and visitors to it: cast.py
+LIFTED = ("float", "spin", "swing")             # kinds that take a thing out of its place
 KINDS += CAST
 
 
@@ -252,53 +253,6 @@ class _Patch:
         np.clip(out, 0.0, 255.0, out=out)
         np.minimum(out[:, :3], out[:, 3:4], out=out[:, :3])
         return out
-
-
-def _seen(values, known, dy, dx):
-    """Walking along (dy, dx): for every pixel the last known colour passed and how far back it was."""
-    if dy == 0:                                        # a sideways walk is a downward one, transposed
-        colour, far = _seen(values.swapaxes(0, 1), known.T, dx, 0)
-        return colour.swapaxes(0, 1), far.T
-    colour = values.copy()
-    far = np.where(known, 0.0, np.inf)
-    for y in range(1, len(known)) if dy > 0 else range(len(known) - 2, -1, -1):
-        before, steps = np.roll(colour[y - dy], dx, axis=0), np.roll(far[y - dy], dx)
-        if dx:
-            steps[0 if dx > 0 else -1] = np.inf
-        unknown = ~known[y]
-        colour[y][unknown] = before[unknown]
-        far[y][unknown] = steps[unknown] + 1
-    return colour, far
-
-
-def fill_behind(pixels, hole):
-    """What lay behind a lifted object: the colours round the hole, drawn inwards.
-
-    Each pixel takes the middle colour of what lies eight ways from it, so edges stay
-    fairly clean, and the result is softened. Soft on purpose: behind a moving thing
-    a quiet haze looks calm, invented detail does not.
-
-    Where the thing stands on a clear layer with mostly nothing round it, there is nothing
-    past the picture's edges either, and that counts as a way too: nothing is made up.
-    """
-    rest = pixels[..., 3][~hole]
-    # 1: a border of nothing round the picture
-    edge = int((pixels[..., 3] == 0).any() and (not rest.size or (rest == 0).mean() > 0.5))
-    if not hole.any() or (hole.all() and not edge):
-        return pixels.copy()
-    values = _premultiplied(pixels)
-    ys, xs = np.nonzero(hole)
-    around = np.pad(values, ((edge, edge), (edge, edge), (0, 0)))
-    known = np.pad(~hole, edge, constant_values=True)
-    ways = [_seen(around, known, dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
-    colours = np.stack([colour[ys + edge, xs + edge] for colour, _ in ways], axis=1)     # n x 8 x 4
-    near = np.stack([1.0 / far[ys + edge, xs + edge] for _, far in ways], axis=1).astype(np.float32)   # 0: nothing
-    apart = np.stack([np.abs(colours - colours[:, i:i + 1]).sum(axis=2) for i in range(8)], axis=1)
-    cost = np.where(near > 0, (apart * near[:, None, :]).sum(axis=2), np.inf)
-    values[ys, xs] = colours[np.arange(ys.size), cost.argmin(axis=1)]
-    for _ in range(16):
-        values[ys, xs] = ndimage.uniform_filter(values, (3, 3, 1))[ys, xs]
-    return np.where(hole[..., None], _straight(values), pixels)
 
 
 # ------------------------------------------------------------------ geometry
@@ -692,26 +646,6 @@ class _Glow(_Mover):
 
 # ------------------------------------------------------------------ things that are lifted out
 
-def _alien(solid, band, inner, ring, span=12):
-    """How surely a pixel of the band is the surroundings' paint: much nearer in colour to something
-    just outside than to anything well inside the object. So a loose trace takes little of it along."""
-    h, w = band.shape
-    ys, xs = np.nonzero(band)
-    own = solid[ys, xs]
-    inside, outside = np.full(ys.size, 255.0, np.float32), np.full(ys.size, 255.0, np.float32)
-    for dy in range(-span, span + 1):
-        y = np.clip(ys + dy, 0, h - 1)
-        for dx in range(-span, span + 1):
-            x = np.clip(xs + dx, 0, w - 1)
-            apart = np.abs(solid[y, x] - own).max(axis=1)
-            np.minimum(inside, np.where(inner[y, x], apart, 255.0), out=inside)
-            np.minimum(outside, np.where(ring[y, x], apart, 255.0), out=outside)
-    alien = np.zeros((h, w), np.float32)
-    sure = _ease((inside - outside - 6.0) / 30.0) * _ease((50.0 - outside) / 20.0)
-    alien[ys, xs] = np.where(inside < 255.0, sure, 0.0)      # no object near to compare with: no say
-    return alien
-
-
 def _runs_on(solid, hole, band, span=8, like=12.0):
     """The pixels of the hole (among "band") that look like paint just outside it, so were never behind."""
     h, w = hole.shape
@@ -733,10 +667,11 @@ class _Object(_Mover):
 
     layer = 2
 
-    def __init__(self, rgba, region, duration):
+    def __init__(self, rgba, region, duration, others=None):
         super().__init__(rgba, region, duration)
         grow = max(1, int(round(1.5 * self.unit)))              # take its outline and soft edge along
-        spill = grow + 2                        # and fill from a little further out: clean paint
+        slack = grow + int(round(self.unit))                    # a trace by eye is a few pixels out
+        spill = slack + 2                       # and fill from a little further out: clean paint
         travel = self.amp(0.05, self.height, 2.0, 8.0) if self.kind == "float" else 0.0
         near = _window(self.bbox, spill + 1, self.size)
         inside = _inside(region["polygon"], near)
@@ -763,7 +698,11 @@ class _Object(_Mover):
         self.mask = ndimage.binary_dilation(inside, iterations=spill)
         pixels = self.cut(rgba).copy()
         self.opaque = bool((pixels[..., 3] == 255).all())
-        fill = fill_behind(pixels, self.mask)
+        hub = np.zeros_like(inside)
+        if self.kind == "spin":                                 # a small round hub stays where it is painted
+            hub = lift.hub(inside, (px - self.window[0], py - self.window[1]))
+            self.mask &= ~hub
+        fill, values, back = self._behind(rgba, pixels, others, spill)
         self.original, self.fill = pixels[self.mask], fill[self.mask]
         if self.kind == "float":
             pad = int(math.ceil(travel)) + 3
@@ -776,8 +715,9 @@ class _Object(_Mover):
             Y, X = np.mgrid[y0:y1, x0:x1] + 0.5
             self.reach = (np.hypot(X - px, Y - py) <= radius) | self.mask
         self.rows, self.cols = np.nonzero(self.reach)
-        core = ndimage.binary_erosion(inside, iterations=grow)
-        layer = self._separate(pixels, fill, core, ndimage.binary_dilation(inside, iterations=grow), self.mask)
+        layer, cover = lift.cut(values, inside, back, slack)
+        layer[hub], cover[hub] = 0, 0
+        layer = np.dstack([layer, cover]).astype(np.float64)
         self.missed = None
         if self.kind == "swing":
             self._hinge(pixels)
@@ -844,26 +784,21 @@ class _Object(_Mover):
         del self.sweep
         return ndimage.binary_dilation(reach, iterations=2) | self.mask
 
-    @staticmethod
-    def _separate(pixels, fill, core, body, hole):
-        """The object alone: premultiplied RGBA and coverage. Well inside the trace it is all object;
-        along the rim only what differs from the paint around is, so no halo travels with it."""
-        solid, behind = _premultiplied(pixels), _premultiplied(fill)
-        differs = np.abs(solid - behind).max(axis=2)
-        if not hole.all():                          # nor does the paint just outside the hole count
-            _, (ny, nx) = ndimage.distance_transform_edt(hole, return_indices=True)
-            differs = np.minimum(differs, np.abs(solid - solid[ny, nx]).max(axis=2))
-        soft = _ease((differs - 10.0) / 40.0)
-        cover = np.where(core, 1.0, soft)
-        # however loose the trace, paint that runs in from outside looking like the surroundings stays
-        deep = ndimage.binary_erosion(core, iterations=3)
-        around = ndimage.binary_propagation(~hole, mask=~hole | ((differs < 30.0) & ~deep)) & hole
-        rim = ndimage.binary_dilation(around, iterations=2) & ~around & ~deep
-        cover = np.where(around, 0.5 * soft, cover)
-        cover = np.where(rim, _ease((differs - 12.0) / 70.0), cover) * body
-        ring = ~hole & ndimage.binary_dilation(hole, iterations=10)
-        cover = cover * (1.0 - _alien(solid, (cover > 0) & ~deep, deep, ring))
-        return np.dstack([solid * cover[..., None], cover]).astype(np.float64)
+    def _behind(self, rgba, pixels, others, spill):
+        """What shows where the thing was, read from a wider surround than it moves in: (those
+        pixels, the painting and what is behind it, both premultiplied)."""
+        x0, y0, x1, y1 = self.window
+        X0, Y0, X1, Y1 = _window(self.window, 24, self.size)
+        here = (slice(y0 - Y0, y1 - Y0), slice(x0 - X0, x1 - X0))
+        wide = _premultiplied(rgba[Y0:Y1, X0:X1])
+        hole = np.zeros(wide.shape[:2], bool)
+        hole[here] = self.mask
+        avoid = None
+        if others is not None:                                  # other loose things are not background
+            avoid = others[Y0:Y1, X0:X1] & ~ndimage.binary_dilation(hole, iterations=spill + 1)
+        back = lift.behind(wide, hole, avoid)[here]
+        fill = np.where(self.mask[..., None], _straight(back), pixels)
+        return fill, _premultiplied(pixels), back
 
     def _turns(self, alike):
         """Turns in one loop: whole ones, or steps of 1/count when that many blades look alike."""
@@ -1136,13 +1071,14 @@ def _camera_for(rgba, spec, duration):
 
 # ------------------------------------------------------------------ the animation
 
-def _make(rgba, region, duration):
+def _make(rgba, region, duration, others=None):
     kind = region["kind"]
     if kind in CAST:
         from . import cast
         return cast.make(rgba, region, duration)
-    maker = {"float": _Object, "spin": _Object, "swing": _Object, "glow": _Glow, "particles": _Particles}
-    maker = maker.get(kind, _Warp)
+    if kind in LIFTED:
+        return _Object(rgba, region, duration, others)
+    maker = {"glow": _Glow, "particles": _Particles}.get(kind, _Warp)
     return maker(rgba, region, duration)
 
 
@@ -1158,7 +1094,11 @@ def _stage(rgba, spec, seconds, fps):
         raise ValueError(f"the spec was made for a {spec['size'][0]}x{spec['size'][1]} picture, this one is "
                          f"{size[0]}x{size[1]}: correct \"size\" and the coordinates")
     count = max(2, int(round(seconds * fps)))
-    movers = sorted((_make(rgba, r, count / fps) for r in spec["regions"]), key=lambda m: m.layer)
+    others = np.zeros(rgba.shape[:2], bool)              # all that is lifted: none is another's background
+    for r in spec["regions"]:
+        if r["kind"] in LIFTED:
+            others |= effects.polygon_mask(rgba.shape[:2], r["polygon"]) > 0.5
+    movers = sorted((_make(rgba, r, count / fps, others) for r in spec["regions"]), key=lambda m: m.layer)
     if any(m.kind in CAST for m in movers):            # one stage for all of them: they hide each other
         from . import cast
         cast.join(rgba, movers)
@@ -1328,7 +1268,8 @@ STARTER = """\
 //
 // Every region: "name", "kind", and "polygon": [[x, y], ...] or "box": [x, y, width, height].
 //   Draw bending things (water, foliage, cloth, cloud, smoke) a little LOOSE: their rim stays still.
-//   Draw float, spin and swing objects TIGHT: what is inside them is lifted off the picture.
+//   Draw float, spin and swing objects TIGHT (a few pixels outside is fine): what is inside them is
+//   lifted off the picture, along its painted outline.
 //   "flame" is for open fire; a lamp or lantern keeps its shape with "glow" (or "swing" if it hangs).
 // Optional: "amount" (1 normal, 0.5 gentler), "speed" (1 normal, -1 the other way),
 //   "anchor" (the side that is held: bottom, top, left, right, none), "color": "#rrggbb",

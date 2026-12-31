@@ -15,7 +15,7 @@ from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'kit'))
 
-from puppet import living
+from puppet import lift, living
 
 W, H = 320, 240
 
@@ -224,7 +224,8 @@ class Kinds(unittest.TestCase):
         hole = np.zeros((100, 100), bool)
         hole[:20, :20] = True                                           # a thing in the painted corner
         wall[hole] = (60, 90, 200, 255)
-        self.assertTrue((living.fill_behind(wall, hole)[hole, 3] == 255).all())
+        filled = lift.behind(living._premultiplied(wall), hole)
+        self.assertTrue((filled[hole, 3] > 254.5).all())
 
     def test_check_still_reports_fill_that_will_show(self):
         opaque = painting()

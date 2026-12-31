@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from . import effects, files, matte, motion, rig as rigs, warp
-from .living import TAU, _Mover, _Object, _cycles, _numbers, _premultiplied, _straight, _window, fill_behind
+from . import effects, files, lift, matte, motion, rig as rigs, warp
+from .living import TAU, _Mover, _Object, _cycles, _numbers, _premultiplied, _straight, _window
 from .puppet import Puppet, _shift
 
 KEYS = {"character": ("name", "kind", "polygon", "rig", "clip", "moves", "front", "snap", "amount", "speed"),
@@ -187,7 +187,8 @@ def _behind(pixels, hole):
     """What a character stands in front of. A moving part uncovers only a narrow band along its
     outline: there the paint just outside is mirrored in, so grain and lines run on; deeper down
     the kit's quiet fill takes over."""
-    soft = fill_behind(pixels, hole)
+    soft = _straight(lift.behind(_premultiplied(pixels), hole))
+    soft[~hole] = pixels[~hole]
     depth = ndimage.distance_transform_edt(hole)
     ys, xs = np.nonzero(hole)
     if not ys.size or hole.all():
