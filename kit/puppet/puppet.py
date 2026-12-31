@@ -46,6 +46,19 @@ def _stranded(inked, mask, margin):
     return np.isin(labels, touching)
 
 
+def _returned(mask, inked):
+    """Scraps of a neighbour that an item's outline clipped: apart from the item, hanging on the rest."""
+    labels, n = ndimage.label(mask, structure=np.ones((3, 3)))
+    if n < 2:
+        return np.zeros_like(mask)
+    sizes = np.bincount(labels.ravel(), minlength=n + 1)
+    sizes[0] = 0
+    main = int(sizes.argmax())
+    beside = ndimage.binary_dilation(inked & ~mask, iterations=2)
+    scraps = [i for i in np.unique(labels[beside]) if i and i != main and sizes[i] < 0.02 * sizes[main]]
+    return np.isin(labels, scraps)
+
+
 def _with_strays(painted, polygons):
     """Hand every loose end to the part it hangs from.
 
@@ -203,6 +216,7 @@ class Puppet:
             if not mask.any():
                 continue
             mask |= _stranded(inked, mask, margin)
+            mask &= ~_returned(mask, inked)
             layer = np.where(mask[..., None], base, 0).astype(np.uint8)
             stays = (base[..., 3] >= 250) & ~mask
             reach = max(3, int(0.035 * self.H))
@@ -211,9 +225,16 @@ class Puppet:
             if part["z"] < 0:
                 behind[:] = False          # drawn under the body: a fill would hide it at rest
             colour = effects.inpaint(base[..., :3].astype(np.float32), mask, known=stays)
+            # at the grip the two layers overlap a little, or a hairline opens between hand and hilt
+            gx, gy = part["pivot"]
+            yy, xx = np.ogrid[:base.shape[0], :base.shape[1]]
+            lap = mask & ndimage.binary_dilation(stays, iterations=2) & (base[..., 3] >= 250) \
+                & (np.hypot(xx - gx, yy - gy) < 0.12 * self.H) & (part["z"] >= 0)
+            kept = base[lap].copy()
             base[mask] = 0
             base[behind] = np.concatenate([np.clip(colour[behind] + 0.5, 0, 255),
                                            np.full((int(behind.sum()), 1), 255)], axis=1).astype(np.uint8)
+            base[lap] = kept
             layers.append((part["name"], layer))
         layers.reverse()                   # pasting order: behind ones nearest first, then front ones upwards
         under = [x for x in layers if self.parts[x[0]]["z"] < 0]

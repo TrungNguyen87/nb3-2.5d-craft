@@ -665,6 +665,42 @@ class MendedPuppet(unittest.TestCase):
             corner = np.argmin(((pup.verts - (np.array(point) - pup.offset)) ** 2).sum(axis=1))
             self.assertGreater(float(pup.weights[corner, arm]), 0.9, point)
 
+    def test_a_corner_an_item_outline_clipped_stays_behind(self):
+        figure = np.zeros((220, 240, 4), np.uint8)
+        figure[40:200, 40:120] = (60, 90, 160, 255)                     # body
+        figure[92:128, 112:220] = (200, 160, 90, 255)                   # a club held out from it
+        outline = [[130, 88], [224, 88], [224, 132], [130, 132], [130, 42], [116, 42], [116, 36], [134, 36], [134, 88]]
+        rig = {"size": [240, 220], "anchor": [80, 199], "height": 160, "parts": [
+            {"name": "body", "pivot": [80, 199]},
+            {"name": "club", "role": "item", "pivot": [122, 110], "polygon": outline}]}
+        pup = Puppet(figure, rig)
+        x, y = np.array([118, 40]) - pup.offset                         # the body's own corner
+        self.assertEqual(int(pup.base[y, x, 3]), 255, "the corner left with the club")
+        self.assertLessEqual(rest_difference(pup, figure), 0)
+
+    def test_no_hairline_opens_between_a_hand_and_what_it_holds(self):
+        figure = np.zeros((220, 260, 4), np.uint8)
+        figure[60:200, 40:100] = (60, 90, 160, 255)                     # body
+        figure[100:130, 100:230] = (200, 160, 90, 255)                  # arm and rod in one straight bar
+        outline = [[150, 90], [236, 90], [236, 140], [170, 140]]        # the rod, cut aslant
+        rig = {"size": [260, 220], "anchor": [70, 199], "height": 180, "parts": [
+            {"name": "body", "pivot": [70, 199]},
+            {"name": "arm_right", "side": "right", "pivot": [104, 115], "polygon": box(98, 96, 176, 134)},
+            {"name": "rod", "role": "item", "side": "right", "parent": "arm_right", "pivot": [160, 115],
+             "polygon": outline}]}
+        pup = Puppet(figure, rig)
+        self.assertLessEqual(rest_difference(pup, figure), 0)
+        for angle in (3.0, 7.0, -5.0):
+            pose = motion.pose("rest", 0.0, pup.rig)
+            pose.parts["arm_right"].angle = angle
+            pad = (20, 20, 20, 20)
+            alpha = pup.render(pose, 0.0, pad, shadow=False)[..., 3]
+            turn = pup.transforms(pose)["arm_right"]
+            middle = [(turn @ [x - pup.offset[0], y - pup.offset[1], 1.0])[:2] + pad[:2]
+                      for x, y in zip(np.linspace(152, 168, 24), np.linspace(104, 126, 24))]   # along the cut
+            seam = [float(ndimage.map_coordinates(alpha, [[y - 0.5], [x - 0.5]], order=1)[0]) for x, y in middle]
+            self.assertGreater(min(seam), 0.98, angle)
+
 
 # ------------------------------------------------------------------ faults once found: files and messages
 
