@@ -98,7 +98,7 @@ python3 $S/scripts/chibi.py rig cut/hero --view three_quarter --facing right
 
 It writes `cut/hero/rig.json` and `cut/hero/rig_overlay.png`.
 
-**Look at the overlay. Expect to fix it.** The rig is a first guess from the outline and the eyes. The head, the feet and big glossy eyes usually come out right; the arms are plain boxes, small eyes are missed, highlights are marked as glows and held things are not found. Correct `cut/hero/rig.json` with [rigging](references/rigging.md) beside you (read it before your first rig), then draw it again:
+**Look at the overlay. Expect to fix it.** The rig is a first guess from the outline and the eyes. The head, the feet and big glossy eyes usually come out right; the arms are plain boxes (one that runs through a weapon stays still, with a note), small eyes are missed, highlights are marked as glows and held things are not found. Correct `cut/hero/rig.json` with [rigging](references/rigging.md) beside you (read it before your first rig), then draw it again:
 
 ```bash
 python3 $S/scripts/chibi.py overlay cut/hero

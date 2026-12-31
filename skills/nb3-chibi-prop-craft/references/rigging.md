@@ -125,5 +125,6 @@ Keys you can add to a part:
 ## Two hands and unusual bodies
 
 - Both hands on one weapon: no arm parts at all, or both arms and the weapon in one `sway` part. Arms that move apart break the weapon in two.
+- An arm whose outline runs through a blade, a sleeve or a flame cannot move without breaking it, so every arm is held still and `animate` prints a `note:` naming it. To get the motion back, draw the outline round all the arm holds (or add the weapon as an `item` of that arm). `"cut": true` on the arm moves it as drawn.
 - A long robe with no feet showing: leave the feet out; the body bobs.
 - Blobs and floating things: `body` plus `sway`, `tail` or `wing`; use `float`, `bounce` and `sway`.

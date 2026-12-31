@@ -941,6 +941,35 @@ class MendedPuppet(unittest.TestCase):
         under = frame[oy + 100:oy + 120, ox + 60:ox + 78]      # under the raised arm, where the sleeve hung
         self.assertLess(int((under[..., 3] > 40).sum()), 20)
 
+    def test_an_arm_that_would_break_a_blade_is_held_still(self):
+        figure = np.zeros((220, 260, 4), np.uint8)
+        figure[60:200, 80:140] = (60, 90, 160, 255)                     # a body
+        figure[24:62, 92:130] = (240, 196, 160, 255)                    # a head
+        figure[108:118, 20:240] = (180, 186, 200, 255)                  # a long blade, held across it
+        yy, xx = np.mgrid[:220, :260]
+        along = np.clip(((xx - 136) * 30 + (yy - 74) * 38) / (30.0 * 30 + 38 * 38), 0, 1)
+        figure[np.hypot(xx - (136 + 30 * along), yy - (74 + 38 * along)) <= 11] = (200, 90, 60, 255)    # the arm
+
+        def puppet(reach):              # the arm's outline, round the blade as far as x = reach
+            return Puppet(figure, {"size": [260, 220], "anchor": [110, 199], "height": 180, "parts": [
+                {"name": "body", "pivot": [110, 199]},
+                {"name": "arm_right", "side": "right", "pivot": [136, 76],
+                 "polygon": [[134, 62], [reach, 98], [reach, 128], [146, 128]]}]})
+
+        short = puppet(184)                                             # the point sticks out past it
+        self.assertEqual(short.torn_arms(), ["arm_right"])
+        for clip in ("attack", "cheer"):
+            self.assertIs(short.for_clip(clip), short, "lifted all the same")
+            animation = short.animate(clip)
+            self.assertIn("held still", " ".join(animation.extra["notes"]))
+            for frame in bare_frames(clip, short):
+                labels, _ = ndimage.label(frame[..., 3] > 128, structure=np.ones((3, 3)))
+                sizes = np.bincount(labels.ravel())[1:]
+                self.assertGreater(sizes.max() / sizes.sum(), 0.99, f"{clip}: a piece came off")
+        whole = puppet(246)                                             # round the whole of it
+        self.assertEqual(whole.torn_arms(), [])
+        self.assertIsNot(whole.for_clip("attack"), whole, "a sound arm no longer comes off to strike")
+
     def test_a_foot_on_its_own_layer_leaves_no_gap_under_the_body(self):
         figure = np.zeros((220, 200, 4), np.uint8)
         figure[40:150, 60:140] = (60, 90, 160, 255)                     # a body

@@ -556,6 +556,13 @@ class Dressed(Puppet):
         h, w = self.figure.shape[:2]
         return canvas[y0:y0 + h, x0:x0 + w]
 
+    def _sheet(self):
+        """Worn things on layers of their own do not bend with the painting, held staves least of all."""
+        alpha = self._window(self._body)[..., 3]
+        for item in self._composed:
+            alpha = np.maximum(alpha, self._window(item)[..., 3])
+        return alpha > 128
+
     def _cut_layers(self, figure):
         floating = (self.figure[..., 3] > 0) & (figure[..., 3] == 0)      # specks that drift on their own
 

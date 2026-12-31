@@ -203,6 +203,7 @@ class Puppet:
         self.picture_size = (W_img, H_img)
         shadow = shadow if shadow is not None and shadow[..., 3].any() else None
         self._made, self._variants = (figure, rig, shadow, cell), {}      # to build it again, arms lifted
+        self._torn = None
 
         painted = figure[..., 3] > 0
         if shadow is not None:
@@ -297,14 +298,48 @@ class Puppet:
     def for_clip(self, clip):
         """The puppet that draws this clip. An arm the clip swings far comes off the sheet, onto a
         layer of its own with the body filled in behind it: bent with the sheet it would tear the
-        paint. An arm the rig gives a "cut" or "swing" about is left as the rig says."""
+        paint. An arm the rig gives a "cut" or "swing" about is left as the rig says.
+
+        If any arm would break something in two, none is lifted: a second hand may hold
+        the other end of the same thing."""
         names = tuple(n for n in motion.far_swings(clip, self.rig)      # unless the rig already says
                       if not {"cut", "swing"} & set(self.parts[n]) and self.parts[n].get("polygon"))
-        if not names:
+        if not names or self.torn_arms():
             return self
         if names not in self._variants:
             self._variants[names] = self._rebuild(set(names))
         return self._variants[names]
+
+    def _sheet(self):
+        """Where the paint is that bends as one piece."""
+        return self.figure[..., 3] > 128
+
+    def torn_arms(self):
+        """The arms whose outline runs through a blade, a sleeve or a flame, so that moving it off
+        would leave a second piece loose. Arms the rig gives a "cut" or "swing" about are not asked."""
+        if self._torn is None:
+            around = np.ones((3, 3))
+            labels, _ = ndimage.label(self._sheet(), structure=around)
+            whole = labels == np.bincount(labels.ravel())[1:].argmax() + 1      # specks were loose already
+            self._torn = [p["name"] for p in self.rig["parts"]
+                          if p["role"] == "arm" and p.get("polygon") and not {"cut", "swing"} & set(p)
+                          and self._tears(whole, p["name"])]
+        return self._torn
+
+    def _tears(self, whole, name):
+        own, other = np.zeros(whole.shape, bool), np.zeros(whole.shape, bool)
+        for part in self.rig["parts"]:
+            if part.get("polygon"):
+                if part["name"] == name or part["parent"] == name and part["role"] == "item":
+                    own |= effects.polygon_mask(whole.shape, part["polygon"]) > 0.5
+                elif part.get("cut", part["role"] == "item"):          # on a layer of its own anyway
+                    other |= effects.polygon_mask(whole.shape, part["polygon"]) > 0.5
+        for side in (whole & ~own, whole & own):        # what would stay behind, and what would come off
+            pieces, _ = ndimage.label(side, structure=np.ones((3, 3)))
+            sizes = np.sort(np.bincount(pieces[~other].ravel(), minlength=pieces.max() + 1)[1:])
+            if len(sizes) > 1 and sizes[-2] > (0.03 * self.H) ** 2:     # a second piece, not a crumb
+                return True
+        return False
 
     def _rebuild(self, lifted):
         figure, rig, shadow, cell = self._made
@@ -541,6 +576,8 @@ class Puppet:
                     if far and name not in self.loose:              # bent with the sheet, more would tear it
                         turn = max(-50.0, min(50.0, turn))
                     move = replace(move, angle=turn)
+                    if self.torn_arms() and name not in self.loose:
+                        move = motion.Move()                        # even a few degrees would bend the blade
                 chain[name] = above @ self._local(part["pivot"], move)
             return chain[name]
 
@@ -751,10 +788,13 @@ class Puppet:
             return pup.animate(clip, frames, scale, **options)
         pad = self.pad_for([clip])
         full = max(1.0, scale)          # sampling at points would alias: draw at full size, average down
-        pieces, notes = [], []
+        pieces, notes, stilled = [], [], False
         for t in motion.times(clip, frames):          # keep only what each frame painted
             pose = motion.pose(clip, t, self.rig)
             notes += [n for n in pose.notes if n not in notes]
+            stilled = stilled or bool(self.torn_arms()) and any(
+                name not in self.loose and abs(pose.parts[name].angle * swing) > 8.0
+                for name, swing in self.swing.items())
             frame = matte.straight(self.render(pose, t, pad, full, **options))
             ys, xs = np.nonzero(frame[..., 3])
             box = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if ys.size else None
@@ -770,6 +810,10 @@ class Puppet:
         if scale < full:
             size = (max(1, int(round((x1 - x0) * scale))), max(1, int(round((y1 - y0) * scale))))
             drawn = [matte.resize(f, size) for f in drawn]
+        if stilled:
+            notes.append(f"{clip}: the arms are held still, because moving {' and '.join(self.torn_arms())} "
+                         f"would break something in two. Draw that outline round all the arm holds, take the arm "
+                         f"parts out (two hands on one thing), or set \"cut\": true to move it as it is")
         ax, ay = self.rig["anchor"]
         anchor = (round(float((ax + pad[0]) * full - x0) * scale / full, 2),
                   round(float((ay + pad[1]) * full - y0) * scale / full, 2))
