@@ -54,7 +54,7 @@ python3 $S/scripts/chibi.py animate hero.png --clips idle,walk,wave -o anim --fo
 | `--no-glow` `--no-sparkles` `--no-particles` | switch an effect off |
 
 - WebP, APNG, GIF and MP4 keep the painting's backdrop, if it has one, unless you say `--background none`. Sheets and frames are always see-through.
-- GIF has hard edges and 256 colours. Show people WebP or MP4. MP4 needs ffmpeg and is never see-through.
+- GIF has hard edges and 256 colours. Show people WebP or MP4. MP4 needs ffmpeg and is never see-through. A video does not loop by itself, so a looping clip is written over and over, to three seconds or more.
 - Full-size files are large: several MB a clip at 1024 px. Use `--scale` for the web and keep the painting as the master.
 
 ## In a game engine

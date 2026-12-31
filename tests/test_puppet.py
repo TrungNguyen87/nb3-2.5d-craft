@@ -313,12 +313,17 @@ class Formats(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is not installed")
     def test_mp4(self):
-        export.save_mp4(self.folder / "walk.mp4", self.walk, CUT["backdrop"])
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
-             "stream=nb_read_frames", "-of", "csv=p=0", str(self.folder / "walk.mp4")],
-            capture_output=True, text=True, check=True)
-        self.assertEqual(int(probe.stdout.strip().strip(",")), self.count)
+        def written(**how):
+            export.save_mp4(self.folder / "walk.mp4", self.walk, CUT["backdrop"], **how)
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                 "stream=nb_read_frames", "-of", "csv=p=0", str(self.folder / "walk.mp4")],
+                capture_output=True, text=True, check=True)
+            return int(probe.stdout.strip().strip(","))
+        self.assertEqual(written(repeat=1), self.count)
+        frames = written()                        # a walk is under a second long: played again and again
+        self.assertEqual(frames % self.count, 0)
+        self.assertGreaterEqual(frames / self.walk.fps, 3.0)
 
 
 # ------------------------------------------------------------------ the overlay

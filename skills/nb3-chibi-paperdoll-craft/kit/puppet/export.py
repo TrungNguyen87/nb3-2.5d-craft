@@ -80,13 +80,16 @@ def save_apng(path, animation, background=None):
                    loop=0, disposal=1, blend=0)
 
 
-def save_mp4(path, animation, background=None, repeat=1):
-    """Needs ffmpeg. Video has no transparency, so there is always a background."""
+def save_mp4(path, animation, background=None, repeat=None):
+    """Needs ffmpeg. Video has no transparency, so there is always a background. A video does not loop
+    by itself, so a clip that does is written over and over, to last three seconds or more."""
     tool = shutil.which("ffmpeg")
     if not tool:
         raise RuntimeError("ffmpeg is not installed: export gif, webp or apng instead")
     frames = flatten(animation, background if background is not None else "#ffffff")
     w, h = frames[0].width // 2 * 2, frames[0].height // 2 * 2
+    if repeat is None:
+        repeat = math.ceil(3.0 * animation.fps / len(frames)) if animation.loop else 1
     process = subprocess.Popen(
         [tool, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
          "-r", str(animation.fps), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(path)],
