@@ -126,6 +126,8 @@ cp -r nb3-2.5d-craft/skills/nb3-chibi-scene-craft ~/.claude/skills/
 
 > 用 nb3-chibi-character-craft，让这个角色能待机、走路和挥手。
 
+如果角色一只手拿着武器或法杖，请告诉助手：它可以把这件东西和手臂描在一起（`rig --held`），让它跟着挥动。这只是自动猜测，助手会先检查描出的轮廓。
+
 > 用 nb3-chibi-scene-craft，先把样品小镇跑给我看，再照这张图的画风做一个海边村子。先告诉我要生几张图。
 
 > 用 nb3-chibi-paperdoll-craft，照这张图的画风画一个素身体，再给它画一顶巫师帽和一根法杖。

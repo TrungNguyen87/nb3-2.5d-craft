@@ -402,6 +402,9 @@ def build(figure, rig, depth=1.0, cell=None):
     """
     if not depth > 0:
         raise ValueError("--depth must be above 0: 1 is normal, 0.6 flatter, 1.4 rounder")
+    # an arm traced round what it holds is lifted only to be swung: the model keeps it rounded, as any arm
+    rig = {**rig, "parts": [{k: v for k, v in p.items() if k != "cut"} if p.get("holds") else p
+                            for p in rig["parts"]]}
     pup = Puppet(figure, rig)                       # items lifted off, the body behind them filled
     rig, H, (ox, oy) = pup.rig, pup.H, pup.offset
     base, cards = _split(pup)

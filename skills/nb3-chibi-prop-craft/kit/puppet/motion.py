@@ -115,30 +115,42 @@ class Pose:
             mirrored = p["side"] == "right" and not self.forward
             self.parts[p["name"]].add(angle=-degrees if mirrored else degrees)
 
-    def arms(self, degrees, side=None):
-        """Raise (positive) or lower the arms, whichever side they are on."""
+    def arms(self, degrees, side=None, careful=False):
+        """Raise (positive) or lower the arms, whichever side they are on. careful: an arm with a
+        thing in its outline is raised no further than leaves the eyes clear."""
         for p in self.of("arm", side):
-            self.parts[p["name"]].add(angle=degrees if p["side"] != "right" else -degrees)
+            up = min(degrees, self.clearance(p)) if careful and p.get("holds") and degrees > 0 else degrees
+            self.parts[p["name"]].add(angle=up if p["side"] != "right" else -up)
 
     @property
     def forward(self):
         return {"right": 1, "left": -1}.get(self.rig.get("facing"), 0)
 
+    def holds(self, arm):
+        """Whether this arm's hand is full: an item hangs from it, or its outline takes the thing in."""
+        return bool(arm.get("holds")) or any(p["parent"] == arm["name"] for p in self.of("item"))
+
+    def armed(self, side=None):
+        """The arms whose own outline takes in what they hold ("holds" in the rig)."""
+        return [p for p in self.of("arm", side) if p.get("holds")]
+
     def arm_sides(self, holding):
-        """Sides whose arm holds an item (holding=True) or is free."""
+        """Sides whose arm holds something (holding=True) or is free."""
         arms = self.of("arm")
-        held = {p["parent"] for p in self.of("item")}
-        sides = [p["side"] for p in arms if (p["name"] in held) == holding]
+        sides = [p["side"] for p in arms if self.holds(p) == holding]
         return sides or [p["side"] for p in arms]
 
     def free_sides(self):
         """Sides whose hand holds nothing; none when both are full."""
-        held = {p["parent"] for p in self.of("item")}
-        return [p["side"] for p in self.of("arm") if p["name"] not in held]
+        return [p["side"] for p in self.of("arm") if not self.holds(p)]
 
     def casting_side(self):
-        """[the side that casts or strikes]: the arm holding what is nearest the first glow."""
+        """[the side that casts or strikes]: the arm holding what is nearest the first glow. With a
+        weapon traced into both arms, the one on the side the figure faces."""
         sides = self.arm_sides(holding=True)
+        ahead = {1: "right", -1: "left"}.get(self.forward)
+        if ahead in sides and all(self.armed(side) for side in sides):
+            return [ahead]
         glows = self.rig.get("glows") or []
         if len(sides) > 1 and glows:
             gx, gy = glows[0]["center"]
@@ -179,20 +191,63 @@ class Pose:
             tx, ty = px + out * self.rig["height"], py - self.rig["height"]
         turn = math.degrees(math.atan2(ty - py, tx - px) - math.atan2(hy - py, hx - px))
         turn = max(-140.0, min(140.0, (turn + 180.0) % 360.0 - 180.0))
-
-        def covers(degrees):                              # anywhere along the wag
-            for at in (degrees - WAG, degrees, degrees + WAG):
-                c, s = math.cos(math.radians(at)), math.sin(math.radians(at))
-                x = px + c * (hx - px) - s * (hy - py)
-                y = py + s * (hx - px) + c * (hy - py)
-                if any(math.hypot(x - eye["center"][0], y - eye["center"][1]) < 1.6 * max(eye["radius"]) + 0.8 * girth
-                       for eye in self.rig.get("eyes") or []):
-                    return True
-            return False
         for step in range(0, 61, 5):                     # a hand over an eye is lowered until clear
-            if not covers(turn + out * step):
+            if not self._covers_eye(arm["pivot"], [(hx, hy)], turn + out * step, WAG, 0.8 * girth):
                 return turn + out * step
         return turn
+
+    def brandished(self, arm):
+        """(lift, swing) in degrees for what this arm holds, clockwise on screen: lifted up and out far
+        enough to show, not so far that it swings back over the head, and swung to and fro about there.
+        What cannot be lifted, being up already, is swung as far as an empty hand is."""
+        px, py = arm["pivot"]
+        x, y = max(arm["polygon"], key=lambda q: math.hypot(q[0] - px, q[1] - py))
+        out = 1 if arm.get("side") == "right" else -1
+        level = math.degrees(math.atan2(py - y, out * (x - px)))       # how far up it points already
+        lift = max(0.0, min(75.0, 40.0 - level))
+        rim = self._rim(arm)
+
+        def over_eye(lift, swing):
+            return self._covers_eye(arm["pivot"], rim, -out * lift, swing, 0.02 * self.rig["height"])
+
+        def widest(lift):
+            return WAG * (1.0 - 0.4 * min(lift, 20.0) / 20.0)
+        while lift > 0 and over_eye(lift, widest(lift)):
+            lift = max(0.0, lift - 5.0)
+        swing = widest(lift)
+        while swing > 0.6 * WAG and over_eye(lift, swing):
+            swing = max(0.6 * WAG, swing - 2.0)
+        return -out * lift, swing
+
+    def clearance(self, arm):
+        """How many degrees what this arm holds can be raised before it passes over an eye."""
+        out = 1 if arm.get("side") == "right" else -1
+        rim = self._rim(arm)
+        for up in range(0, 76, 3):
+            if self._covers_eye(arm["pivot"], rim, -out * up, 0.0, 0.02 * self.rig["height"]):
+                return max(0, up - 3)
+        return 75
+
+    def _rim(self, arm):
+        """Points round the arm's outline, close enough together that an eye cannot slip between."""
+        corners, out = arm.get("polygon") or [], []
+        for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+            steps = max(1, math.ceil(math.hypot(bx - ax, by - ay) / (0.03 * self.rig["height"])))
+            out += [(ax + (bx - ax) * i / steps, ay + (by - ay) * i / steps) for i in range(steps)]
+        return out
+
+    def _covers_eye(self, pivot, points, degrees, wag, girth):
+        """Whether these points, turned about the pivot, pass over an eye anywhere along the wag."""
+        px, py = pivot
+        for at in (degrees - wag, degrees, degrees + wag):
+            c, s = math.cos(math.radians(at)), math.sin(math.radians(at))
+            for hx, hy in points:
+                x = px + c * (hx - px) - s * (hy - py)
+                y = py + s * (hx - px) + c * (hy - py)
+                if any(math.hypot(x - eye["center"][0], y - eye["center"][1]) < 1.6 * max(eye["radius"]) + girth
+                       for eye in self.rig.get("eyes") or []):
+                    return True
+        return False
 
     def top(self):
         """Where the top of the figure is, in picture pixels."""
@@ -292,25 +347,40 @@ def jump(pose, t):
     pose.mood = "happy"
 
 
+def _wavers(pose):
+    """The arms that wave: a free one, else every arm with a weapon traced into it. A free arm the
+    rig keeps still ("swing": 0) leaves the waving to the weapon."""
+    free = [p for side in pose.free_sides()[-1:] for p in pose.of("arm", side)]
+    if free and (any(p.get("swing") != 0 for p in free) or not pose.armed()):
+        return free
+    return pose.armed()[::-1]
+
+
 def _waving(pose):
-    return [p["name"] for side in pose.free_sides()[-1:] for p in pose.of("arm", side)]
+    return [p["name"] for p in _wavers(pose)]
 
 
 def wave_hand(pose, t):
     up = hold(t, 0.0, 0.22, 0.8, 1.0)
     shake = math.sin(TAU * 3 * seg(t, 0.2, 0.8))
-    sides = pose.free_sides()[-1:]
-    if not sides:
-        if pose.of("arm"):
-            pose.notes.append("wave: both hands are full, so no arm is raised")
-        sides = [None]
-    for side in sides:
-        for p in pose.of("arm", side) if side else []:
-            pose.parts[p["name"]].add(angle=pose.raised(p) * up + WAG * shake * up)
-        toward = {"left": -1, "right": 1}.get(side, 1)
-        pose.move("head", angle=4 * toward * up)
-        pose.move("hat", angle=1.5 * toward * wave(seg(t, 0.1, 0.9) * 3, 0.1) * up)
-        pose.move("body", angle=1.4 * toward * up)
+    arms = _wavers(pose)
+    for i, p in enumerate(arms):
+        if p.get("holds"):      # what is held is brandished, a second one less and the other way about
+            lift, swing = pose.brandished(p)
+            angle = (lift + swing * (-shake if i else shake)) * (0.6 if i else 1.0)
+        else:
+            angle = pose.raised(p) + WAG * shake
+        pose.parts[p["name"]].add(angle=angle * up)
+    if not arms and pose.of("arm"):
+        pose.notes.append("wave: both hands are full, so no arm is raised")
+    elif arms and arms[0].get("holds"):
+        for p in (p for side in pose.free_sides() for p in pose.of("arm", side) if p.get("swing") == 0):
+            pose.notes.append(f'wave: {p["name"]} is kept still ("swing": 0), so what is held is waved. If that '
+                              'hand is empty, draw its polygon round sleeve and hand and take the "swing" out')
+    toward = {"left": -1, "right": 1}.get(arms[0]["side"] if arms else None, 1)
+    pose.move("head", angle=4 * toward * up)
+    pose.move("hat", angle=1.5 * toward * wave(seg(t, 0.1, 0.9) * 3, 0.1) * up)
+    pose.move("body", angle=1.4 * toward * up)
     pose.eyes = 1 - hold(t, 0.26, 0.31, 0.7, 0.75)
     pose.mood = "happy"
     pose.glow = 0.25 * up
@@ -319,8 +389,12 @@ def wave_hand(pose, t):
 def cast(pose, t):
     wind = bump(t, 0.0, 0.3)
     up = hold(t, 0.2, 0.4, 0.72, 0.96)
-    for side in pose.casting_side():
-        pose.arms(-6 * wind + 20 * up, side)
+    sides = pose.casting_side()
+    for side in sides:
+        pose.arms(-6 * wind + 20 * up, side, careful=True)
+    for p in pose.armed():                                  # a second weapon is lifted along with it
+        if p["side"] not in sides:
+            pose.arms(-4 * wind + 14 * up, p["side"], careful=True)
     pose.root.add(sy=1 - 0.05 * wind + 0.025 * up, sx=1 + 0.03 * wind - 0.012 * up)
     pose.move("head", dy=-0.006 * up)
     pose.move("hat", dy=-0.022 * bump(t, 0.34, 0.66), angle=1.8 * math.sin(TAU * 5 * t) * up)
@@ -352,12 +426,17 @@ def attack(pose, t):
     if side:
         arms = {p["name"] for p in pose.of("arm", side)}
         held = [p for p in pose.of("item") if p["parent"] in arms]
-        stands = pose.stands(held[0], toward) if held else 1
+        struck = held or pose.armed(side)
+        stands = pose.stands(struck[0], toward) if struck else 1
         if stands > 0:                                      # raised and brought down
-            pose.arms(42 * wind - 30 * hit, side)
+            swing = 42 * wind - 30 * hit
         else:                                               # drawn back and swung up through
             lead = 1 if side == ("right" if toward > 0 else "left") else -1
-            pose.arms(lead * (-20 * wind + 46 * hit), side)
+            swing = lead * (-20 * wind + 46 * hit)
+        pose.arms(swing, side)
+        for p in pose.armed():                              # a second weapon goes along, less far
+            if p["side"] != side:
+                pose.arms(0.4 * swing, p["side"])
         for p in held:
             pose.parts[p["name"]].add(angle=stands * toward * (-34 * wind + 52 * hit))
     hop, land = bump(t, 0.34, 0.52), bump(t, 0.47, 0.66)
@@ -383,7 +462,7 @@ def attack(pose, t):
 def cheer(pose, t):
     up = hold(t, 0.0, 0.16, 0.84, 1.0)
     hops = abs(math.sin(TAU * seg(t, 0.15, 0.85)))
-    pose.arms(34 * up)
+    pose.arms(34 * up, careful=True)
     pose.root.add(dy=-0.08 * hops, sy=1 - 0.07 * bump(t, 0.0, 0.16), sx=1 + 0.05 * bump(t, 0.0, 0.16))
     pose.lift = 0.08 * hops
     pose.move("hat", dy=-0.012 * hops)

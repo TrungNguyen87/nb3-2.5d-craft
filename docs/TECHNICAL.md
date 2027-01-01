@@ -40,10 +40,13 @@ picture -> matte -> figure + floor shadow + backdrop
 
 A JSON file beside the picture: `parts` (role, side, polygon, pivot, z, feather, parent), `eyes`, `glows`, `sparkles`, `fx`, plus `view`, `facing`, `anchor`, `height`. Roles: `body head hat arm item foot tail wing sway prop`. `rig` guesses one from the outline; `overlay` draws it on a numbered grid. The guess is a start, not an answer. Every field: [rigging](../references/rigging.md).
 
+For `rig --held`, `held.py` looks for an arm that holds something: what a disc of 0.08 of the figure's height cannot reach into, when it joins the rest narrowly at shoulder height, is as thick there as a wrist, reaches further than an empty arm and is not one width all the way. It must also show bare skin, end in paint that is neither sleeve nor skin, and have no second hand (skin, or the paint of its own glove) on the body in line with it, nor paint that runs on into the body, nor a shaft or string that goes off behind the head, nor a bare hand elsewhere on its side (then it is a scarf or a braid). It is traced whole (`cut`, `holds`). An arm that shows only from halfway down is traced from the other arm's shoulder, mirrored across the figure. With one arm traced, the other keeps its box and is kept still (`swing` 0).
+
 ### Puppet: `puppet.py` and `warp.py`
 
 - **One sheet bends.** A grid of small triangles lies over the figure. Each corner follows the parts around it, weighted by their soft-edged polygons. A frame moves the corners and fetches every pixel from the painting (cubic sampling, premultiplied alpha). Where the grid folds, the higher `z` wins.
 - **Items are lifted off.** An `item` (or a part with `"cut": true`) gets its own layer, and the body behind it is filled from the colours around.
+- **Held arms turn at the shoulder.** A cut arm with `holds` goes under the body's own paint about its pivot, over a shaded, soft-edged round of its own paint that shows only where turning opens a notch. The canvas grows to what the arm reaches, and the rim the cut-out left round it on the floor layer is dropped. The 3D model leaves such an arm on the body, rounded.
 - **Guards:** a curl a polygon missed goes with the part it hangs from; an arm lying across the body swings less (`swing` overrides).
 
 ### Motion: `motion.py`

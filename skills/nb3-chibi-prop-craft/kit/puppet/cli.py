@@ -137,7 +137,7 @@ def say_leftovers(args, picture, out, most=16):
 def run_rig(args):
     picture = load_picture(args.picture, args.bg, args.method)
     figure = picture["figure"]
-    rig = rigs.propose(figure, args.view, args.facing)
+    rig = rigs.propose(figure, args.view, args.facing, trace_held=args.held)
     base = Path(args.picture)
     out = Path(args.out) if args.out else (base / "rig.json" if base.is_dir() else base.with_suffix(".rig.json"))
     if out.exists() and not args.force:
@@ -148,6 +148,11 @@ def run_rig(args):
     rigs.overlay(figure, rig, view)
     print(f"wrote {out}: parts {', '.join(p['name'] for p in rig['parts'])}; "
           f"{len(rig['eyes'])} eyes, {len(rig['glows'])} glows")
+    if args.held:
+        traced = [p["name"] for p in rig["parts"] if p.get("holds")]
+        print(f"traced with what it holds: {', '.join(traced)}. Check that each outline takes the whole thing and "
+              f"nothing else, and that nothing is held in both hands." if traced else
+              "--held: no arm was traced; draw the outline by hand if one holds something (see rigging)")
     print(f"LOOK at {view}. It is a first guess: correct polygons, pivots and eyes in the JSON, "
           f"then run `overlay` again until every part is right.")
     return 0
@@ -341,6 +346,8 @@ def build_parser():
     p.add_argument("--facing", choices=rigs.FACINGS)
     p.add_argument("-o", "--out", help="rig file (default: <picture>.rig.json)")
     p.add_argument("--force", action="store_true", help="replace an existing rig")
+    p.add_argument("--held", action="store_true", help="also trace a thing held in ONE hand (a sword, a staff) with "
+                   "its arm, so that they swing as one; a guess: look at the overlay")
     p.set_defaults(run=run_rig)
 
     p = sub.add_parser("overlay", help="draw the rig on the picture, to check or correct it")

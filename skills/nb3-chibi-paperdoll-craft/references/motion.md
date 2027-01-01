@@ -13,7 +13,7 @@ python3 $S/scripts/chibi.py clips
 | `run` | loop | a faster walk with a lean | feet |
 | `hop` | once | crouch, small jump, soft landing | anything |
 | `jump` | once | a high jump with happy eyes | eyes for the smile |
-| `wave` | once | raises the hand that holds nothing up beside the head and waves it | an arm |
+| `wave` | once | raises the hand that holds nothing up beside the head and waves it; with no hand to spare, lifts what the arms [hold](rigging.md#held-things), if the rig says `holds` | an arm |
 | `attack` | once | winds up, strikes with what the hand holds (or a bare hand), follows through; a soft sweep shows the blow | an arm |
 | `cast` | once | lifts the arm holding what is nearest the first glow, glows flare, stars burst | an arm |
 | `cheer` | once | arms up, two hops, stars | arms |
@@ -30,7 +30,7 @@ python3 $S/scripts/chibi.py clips
 A clip whose parts are missing does less, not something wrong. `check` says "nothing moves" when a clip has nothing to work with.
 
 - **Arms that go a long way** (`wave`, `attack`): for these two clips the arm comes off the sheet onto a layer of its own, the body behind it is filled in, and the shoulder stays put over the joint. An arm the [rig](rigging.md#parts) gives a `swing` or a `cut` is left as the rig says: `"cut": false` keeps it bent with the sheet, no further than about 50°.
-- **Both hands full:** `wave` raises nothing, and `animate` says so.
+- **Both hands full:** with `holds` on both arms, `wave` lifts them up and out, the second one less, so that what they hold is brandished, and what is up already is swung further instead (one arm with `holds` does the same when the empty one has `"swing": 0`); `cast` and `attack` lead with the one on the side the figure faces (facing the camera, the one nearest the first glow) and the other goes along. With an `item` in each hand `wave` raises nothing, and `animate` says so.
 - **The floor shadow** of the painting stays on the floor, and the dark patch under each foot goes with that foot, fading as it lifts.
 - **Spell stars** start at the first glow in the rig. With no glow they start at the tip of what the hand holds.
 

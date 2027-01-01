@@ -178,6 +178,20 @@ def place(source, matrix, shape):
     return patch, slice(ay0, ay1), slice(ax0, ax1)
 
 
+def draped(source, map_x, map_y):
+    """A patch of the sheet's own pixels, drawn where the bent sheet carries them (map_x, map_y as
+    rasterize gives them, counted from the patch's corner). Returns (patch, rows, columns)."""
+    h, w = source.shape
+    near = (map_x > -1) & (map_x < w + 1) & (map_y > -1) & (map_y < h + 1)
+    rows, cols = np.flatnonzero(near.any(axis=1)), np.flatnonzero(near.any(axis=0))
+    if not rows.size:
+        return np.zeros((0, 0, 4), np.float32), slice(0, 0), slice(0, 0)
+    window = slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1)
+    near = near[window]
+    patch = source.sample(np.where(near, map_x[window], np.nan), np.where(near, map_y[window], np.nan))
+    return patch, window[0], window[1]
+
+
 def paste(canvas, placed, alpha=1.0, behind=False):
     """Composite a placed patch onto the canvas, in front (or behind what is there)."""
     patch, rows, cols = placed

@@ -41,10 +41,10 @@ It writes `hero_overlay_crop.png` beside the rig.
 What the guess often gets wrong:
 
 - it finds no eyes when they are small, half shut or without a light in them: add two;
-- its arms are plain boxes out from the shoulder: trace each round the sleeve and hand;
+- an arm is a plain box out from the shoulder (with `rig --held`, one that plainly [holds something](#held-things) is traced with the thing): trace each round the sleeve and hand;
 - its head takes in a shoulder plate or a high collar: trim it;
 - it marks highlights as glows: delete them;
-- it never finds held things, tails or capes: add them.
+- it misses held things that are not clear of the body, and never finds tails or capes: add them.
 
 ## The fields
 
@@ -109,6 +109,7 @@ Keys you can add to a part:
 | `feather` | how soft the part's edge is, as a share of the height |
 | `swing` | arms only: how much of a clip's arm movement this arm takes, 1 being all of it. Left out, an arm that stands clear gets 1 and an arm lying across the body less (down to 0.3), so that it does not drag the body; `wave` and `attack` then lift it off the sheet instead |
 | `cut` | `true` lifts the part onto its own layer. In front of the body, what it covered is filled in. A foot behind the body gets a little made-up paint under the body instead, so that it can move without a gap. Items are cut already |
+| `holds` | arms only: the outline takes in [what the hand holds](#held-things). The hand counts as full: `wave` uses the other one if it can move, else lifts the things, and `cheer`, `cast` and `attack` swing it. With `cut`, the shoulder's paint stays on top of the arm |
 | `phase` | feet: when in the step it lifts, 0 to 1; for more than two feet |
 | `depth`, `lift` | for the 3D model: how round the part is (1 is normal) and how far forward (positive) or back, as a share of the height |
 
@@ -122,9 +123,32 @@ Keys you can add to a part:
 - **Glows:** `spill` 1 lets light into the air (lantern, flame); 0 keeps it on the paint (a rune on steel). On a white backdrop use 0 to 0.2, or the glow reads as a smudge. `cast` throws its stars from the **first** glow in the list.
 - **Effects (`fx`):** the polygon goes round the effect only. `flame` and `lightning` move only bright, strong colour inside it (grey and dark paint, such as a blade or a bar, is held still); `ripple` moves everything inside. `anchor` is the side that holds still: `bottom` for flames, `top` for drips (`ripple`), `none` for crackle.
 
+## Held things
+
+`rig --held` also looks for a thing held in one bare hand and clear of the body (a sword out to the side or raised, a dagger pointing down and away, a staff at arm's length) and guesses it with its arm: one outline round both, the pivot just inside the shoulder, and `"cut": true, "holds": true` on the arm. `attack`, `cast` and `cheer` then turn arm and thing as one stiff piece, and so does `wave` when it has no empty hand to use; all but `attack` stop short of taking it over the eyes. Where it was, the body is filled in or left see-through. No `item` is needed.
+
+Without `--held` no arm is traced. It is off by default because it can be wrong. With it, the guess traces only when it is sure. Otherwise the arm keeps its plain box, and a thing that the box runs through stays still, with a note:
+
+- two hands are on it, as on a great sword or a hammer held across: a second hand, bare or gloved like the first, lies on the body in line with it, a bare arm reaches across to it, its shaft runs on into the body, or its other end sticks out on the far side;
+- part of it is hidden: a spear or a staff that goes up behind the head, a haft under a beard, the string of a drawn bow;
+- no bare hand or arm shows in it: a gloved hand is not told from the end of a scarf, a tail or a braid, so trace gloved and gauntleted arms yourself;
+- a bare hand shows on the same side apart from it: then it is a scarf or a braid painted like skin, not the arm;
+- arm or thing lies against the body or over the head;
+- the arm only comes clear of the body halfway down, as under a cape or a wide collar, where turning it would fold it, unless the other arm was traced and can show where this one's shoulder is;
+- from the shoulder to the tip it is shorter than about 0.4 of the figure's height;
+- it is one width all the way, like a ribbon, a tail or a bare pole.
+
+With a thing in one hand only, the other arm keeps its plain box and gets `"swing": 0`, so it stays still: that box was never tried on the paint and can drag some of the body along. `wave` then brandishes the thing instead, and says so in a `note:`. To move the other arm, draw its `polygon` round the sleeve and hand and take the `swing` out. If it holds something too, which the guess did not trace, `animate` may say that moving it would break something.
+
+It can still be wrong, so check the overlay.
+
+- **Missed:** draw the arm's `polygon` round the arm and all it holds, put the `pivot` on the shoulder and add `"cut": true, "holds": true`.
+- **Wrong** (a scarf or a braid taken for an arm, or one end of a two-handed weapon): take `cut` and `holds` off that part, draw its box round the arm, and take `"swing": 0` off the other arm if it got one.
+- **Goes too far:** `"swing": 0.5` halves every movement of that arm.
+
 ## Two hands and unusual bodies
 
 - Both hands on one weapon: no arm parts at all, or both arms and the weapon in one `sway` part. Arms that move apart break the weapon in two.
-- An arm whose outline runs through a blade, a sleeve or a flame cannot move without breaking it, so every arm is held still and `animate` prints a `note:` naming it. To get the motion back, draw the outline round all the arm holds (or add the weapon as an `item` of that arm). `"cut": true` on the arm moves it as drawn.
+- An arm whose outline runs through a blade, a sleeve or a flame cannot move without breaking it, so every arm that is not traced is held still and `animate` prints a `note:` naming it. To get the motion back for a thing in one hand, try `rig --held --force`, which replaces the rig; or draw the outline round all the arm holds and add `"cut": true, "holds": true` ([held things](#held-things)), or add the weapon as an `item` of that arm. `"cut": true` alone moves the arm as drawn.
 - A long robe with no feet showing: leave the feet out; the body bobs.
 - Blobs and floating things: `body` plus `sway`, `tail` or `wing`; use `float`, `bounce` and `sway`.

@@ -42,7 +42,9 @@ The folder's rig is `cut/hero/rig.json`; cutting again keeps it. If you made the
 | armour, a boot or another hard part bends like rubber | it is bent along with the rest of the picture | give that part `"cut": true`: it moves as one piece |
 | a hole or smear where a held thing was | it covered the body | trace it more tightly, or remove the `item` part so it bends with its arm. `check` names the place and writes `check/holes.png` |
 | a weapon breaks in two, a hand leaves the hilt | two hands on one thing | remove the arm parts, or put arms and weapon in one part |
-| a wave hardly shows | the rig gives the arm a small `swing` or `"cut": false`, or both hands hold something | take the key out, so the arm is lifted for the wave; put the thing in one hand only |
+| a wave hardly shows | the rig gives the arm a small `swing` or `"cut": false`, or there is an `item` in each hand | take the key out, so the arm is lifted for the wave; take the `item` parts out and trace the things into the arms' outlines, with `"cut": true, "holds": true` |
+| an empty arm never moves beside an arm with a weapon | its plain box was never tried on the paint, so `rig --held` keeps it still (`"swing": 0`) | draw its `polygon` round the sleeve and hand and take the `swing` out |
+| a scarf, a braid or half a two-handed weapon swings as if it were an arm | `rig --held` took it for [an arm holding something](rigging.md#held-things) | take `cut` and `holds` off that part, draw its box round the arm, and take `"swing": 0` off the other arm |
 | a smear where a waving or striking arm was | that arm lies far across the body, so much had to be made up | set `"cut": false` on it: it then bends with the sheet and goes less far |
 | two shoulders, or a split ball joint, while the arm is up | the arm's `pivot` is off the middle of the joint | move the pivot to the middle of the shoulder |
 | a swinging arm drags the belt or the coat | too much `swing` | lower it, or trace the arm more tightly |

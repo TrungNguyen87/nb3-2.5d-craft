@@ -126,6 +126,8 @@ cp -r nb3-2.5d-craft/skills/nb3-chibi-scene-craft ~/.claude/skills/
 
 > Use nb3-chibi-character-craft. Make this character idle, walk and wave.
 
+If the character holds a weapon or a staff in one hand, say so: the agent can trace the thing with the arm (`rig --held`), so that it swings too. It is a guess, so the agent checks the outline first.
+
 > Use nb3-chibi-scene-craft. Show me the sample town. Then make a seaside village in the style of this picture. Tell me first how many pictures you need.
 
 > Use nb3-chibi-paperdoll-craft. Paint a plain body in the style of this picture, then a wizard hat and a staff for it.

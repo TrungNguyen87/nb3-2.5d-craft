@@ -13,6 +13,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
+from . import held
+
 ROLES = ("body", "head", "hat", "arm", "item", "foot", "tail", "wing", "sway", "prop")
 Z_BY_ROLE = {"foot": -2, "wing": -1, "tail": -1, "body": 0, "prop": 0, "sway": 1, "head": 2, "hat": 3, "arm": 4, "item": 5}
 FEATHER_BY_ROLE = {"foot": 0.012, "hat": 0.016, "head": 0.022, "arm": 0.028, "item": 0.012, "tail": 0.02,
@@ -339,7 +341,7 @@ def find_glows(rgba, height, skip):
     return [g for _, g in out[:4]]
 
 
-def propose(rgba, view="front", facing=None):
+def propose(rgba, view="front", facing=None, trace_held=False):
     """A first rig from the silhouette of a chibi: big head (maybe a hat), small
     body, two feet. Look at the overlay and correct it."""
     h_img, w_img = rgba.shape[:2]
@@ -364,6 +366,7 @@ def propose(rgba, view="front", facing=None):
     face_box = _face(rgba, y0, y0 + 0.62 * H, H)
     if face_box and not 0.2 * H <= face_box[3] - y0 <= 0.62 * H:
         face_box = None
+    skin_box = face_box
     for low, high in ((0.15, 0.55), (0.1, 0.6)):     # the upper half: lower down are hands and buckles
         eyes = find_eyes(rgba, y0 + low * H, y0 + high * H, H, face_box)
         if eyes:
@@ -465,6 +468,12 @@ def propose(rgba, view="front", facing=None):
                                   [round(outer, 1), round(neck + 0.02 * H, 1)],
                                   [round(outer, 1), round(arm_bottom, 1)],
                                   [round(cx + sign * inner * 1.2, 1), round(arm_bottom, 1)]]})
+    traced = held.held_arms(rgba, mask, H, neck, eyes, skin_box) if trace_held else {}
+    for side, (pivot, polygon) in traced.items():
+        arm = next(p for p in parts if p["name"] == f"arm_{side}")    # arm and what it holds, as one piece
+        arm.update(pivot=pivot, polygon=polygon, cut=True, holds=True)
+    if len(traced) == 1:        # the other box was never tried on the paint and may drag some along: still
+        next(p for p in parts if p["role"] == "arm" and not p.get("holds"))["swing"] = 0
     foot_rows = mask[feet_top:y1 + 1]
     fxs = np.nonzero(foot_rows)[1]
     if len(fxs):

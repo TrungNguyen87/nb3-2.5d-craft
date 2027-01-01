@@ -3,8 +3,8 @@
 A chibi with a held stick, two eyes, a glowing crystal and a soft floor shadow on
 flat white. The checks are the promises the kit makes: the cutout rebuilds the
 picture, the rest frame is the cutout, the clips move it without tearing it or
-leaving the canvas, every format opens, every core command runs. The last three
-classes hold one test for each fault once found in the core.
+leaving the canvas, every format opens, every core command runs. Held things are tried
+on figures of their own. The last three classes hold one test for each fault once found in the core.
 """
 
 import contextlib
@@ -31,7 +31,7 @@ except ImportError as error:                    # the other tests of this reposi
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "kit"))
 
-from puppet import cli, effects, export, files, matte, motion, rig as rigs, warp     # noqa: E402
+from puppet import cli, effects, export, files, matte, motion, relief, rig as rigs, warp     # noqa: E402
 from puppet.puppet import Animation, Puppet                        # noqa: E402
 
 WIDTH, HEIGHT = 360, 420
@@ -148,13 +148,13 @@ def setUpModule():
 
 # ------------------------------------------------------------------ measuring
 
-def bare_frames(clip, pup=None):
-    """Every frame of a clip on the padded canvas: no glow, stars or floor shadow."""
+def bare_frames(clip, pup=None, step=1):
+    """Every frame (or every step-th) of a clip on the padded canvas: no glow, stars or floor shadow."""
     pup = pup or PUPPET
     pad = pup.pad_for([clip])
     return [matte.straight(pup.render(motion.pose(clip, t, pup.rig), t, pad,
                                       glow=False, particles=False, shadow=False))
-            for t in motion.times(clip)]
+            for t in motion.times(clip)[::step]]
 
 
 def pieces(frame, shave=0):
@@ -502,6 +502,425 @@ class Commands(unittest.TestCase):
 
 
 # ------------------------------------------------------------------ faults once found: the cutout
+
+# ------------------------------------------------------------------ held things
+
+BLADE = (40, 205, 225)                          # a colour nothing else in these figures has
+
+
+def fighter(*held):
+    """A chibi in a tunic. held names what it has: "right" or "left" for a sword in that hand, held
+    out from the body ("long" makes it a very long one that slopes down, "raised" lifts it high);
+    "both" for a great sword in two hands, "up" for one with the blade rising; "belt" for a long axe
+    with one hand out to the side and the other over the belt; "ribbon" for a plain ribbon flying from
+    a shoulder, "scarf" for a scarf with a gold end; "cloak" hides the upper arms, so that the arm with
+    the sword comes out low. A hand with nothing in it hangs down. "gloves" paints the hands (on
+    "left glove" only that one) in leather, "bare" leaves the arms bare. "tan" or "blond" paints the
+    ribbon or the scarf so; "level" holds the swords nearly level and "high" lifts hand and sword above
+    the shoulder; "spear" puts a long spear in the right hand whose shaft goes up behind the head,
+    "staff" one whose top the head hides; "cape" flies behind the right upper arm, which is then clear
+    of the body only from halfway down; "inked" draws an empty arm in two outlined pieces."""
+    s = 4
+    width = 560 if "long" in held else 460
+    big = Image.new("RGBA", (width * s, 420 * s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(big)
+    skin, cloth, hide, gold = (238, 190, 156, 255), (70, 100, 160, 255), (80, 56, 44, 255), (214, 170, 60, 255)
+
+    def shape(points, fill):
+        draw.polygon([(x * s, y * s) for x, y in points], fill)
+
+    def oval(cx, cy, rx, ry, fill):
+        draw.ellipse([(cx - rx) * s, (cy - ry) * s, (cx + rx) * s, (cy + ry) * s], fill)
+
+    def limb(a, b, width, fill):
+        draw.line([(a[0] * s, a[1] * s), (b[0] * s, b[1] * s)], fill, width * s)
+        for x, y in (a, b):
+            oval(x, y, width / 2, width / 2, fill)
+
+    leather, wood, green = (120, 78, 44, 255), (128, 86, 50, 255), (60, 120, 80, 255)
+    sleeve = skin if "bare" in held else cloth
+    flying = (214, 162, 112, 255) if "tan" in held else (225, 175, 120, 255) if "blond" in held else \
+        (180, 50, 60, 255)
+
+    def hand_of(side, at, size):
+        gloved = "gloves" in held or (side == "left" and "left glove" in held)
+        oval(at[0], at[1], size, size, leather if gloved else skin)
+
+    if "ribbon" in held:
+        limb((258, 262), (350, 250), 24, flying)
+        limb((350, 250), (410, 276), 22, flying)
+    if "scarf" in held:
+        limb((258, 246), (310, 236), 24, flying)
+        limb((310, 236), (356, 244), 40, flying)
+        limb((356, 244), (388, 226), 16, gold)
+    pole = "spear" in held or "staff" in held
+    if pole:                                                                                 # behind all
+        grip, (ux, uy), length = (338, 310), (-0.47, -0.88), 260                  # out from under the head
+        if "staff" in held:
+            grip, (ux, uy), length = (314, 300), (-0.616, -0.788), 190
+        end = (grip[0] + ux * length, grip[1] + uy * length)
+        limb((grip[0] - 54 * ux, grip[1] - 54 * uy), end, 11, wood)
+        if "spear" in held:
+            shape([(end[0] - 17, end[1] - 29), (end[0] - 12, end[1] + 7), (end[0] + 12, end[1] - 7)],
+                  (170, 178, 190, 255))
+        else:
+            oval(end[0], end[1], 16, 16, (90, 200, 220, 255))
+    for x in (208, 252):
+        shape([(x - 14, 330), (x + 14, 330), (x + 14, 392), (x - 14, 392)], hide)           # legs
+    shape([(193, 244), (267, 244), (280, 340), (180, 340)], cloth)                          # tunic
+    oval(230, 175, 76, 72, skin)                                                            # head
+    for x in (203, 257):
+        oval(x, 192, 10, 13, (45, 30, 40, 255))
+        oval(x + 3, 187, 3, 4, (255, 255, 255, 255))
+    two = "both" in held or "up" in held
+    if "cloak" in held:
+        shape([(196, 236), (264, 236), (282, 332), (178, 332)], green)
+    if "cape" in held:
+        shape([(244, 242), (290, 246), (300, 286), (290, 328), (256, 328)], green)
+    for side, sign in (("left", -1), ("right", 1)):
+        shoulder = (230 + 36 * sign, 262)
+        if "belt" in held:
+            continue
+        if two:
+            limb(shoulder, (230 + 18 * sign, 300), 24, sleeve)
+        elif pole and side == "right":
+            limb(shoulder, grip, 26, sleeve)
+            hand_of(side, grip, 13)
+        elif side in held:
+            hand = (230 + 92 * sign, 310) if "cloak" in held else (230 + 84 * sign, 296)
+            hand = (230 + 108 * sign, 310) if "cape" in held else hand                      # long arms
+            hand = (230 + 116 * sign, 208) if "high" in held else hand
+            limb((230 + 30 * sign, 298) if "cloak" in held else shoulder, hand, 26, sleeve)
+            end = (222, 80) if "long" in held else (100, -104) if "raised" in held else \
+                (140, -6) if "level" in held else (100, -30) if "cape" in held else \
+                (45, -120) if "high" in held else (140, -40)
+            limb((hand[0], hand[1]), (hand[0] + end[0] * sign, hand[1] + end[1]), 13, BLADE + (255,))
+            limb((hand[0] + 4 * sign, hand[1] - 16), (hand[0] + 14 * sign, hand[1] + 12), 7, gold)
+            hand_of(side, hand, 13)
+        elif "inked" in held:                               # an empty arm drawn in two inked pieces
+            elbow = (230 + 51 * sign, 287)
+            for a, b, thick in ((shoulder, elbow, 24), (elbow, (230 + 66 * sign, 312), 21)):
+                limb(a, b, thick + 6, (35, 30, 45, 255))
+                limb(a, b, thick, sleeve)
+            hand_of(side, (230 + 66 * sign, 312), 11)
+        else:
+            limb(shoulder, (230 + 66 * sign, 312), 24, sleeve)
+            hand_of(side, (230 + 66 * sign, 312), 11)
+    if "belt" in held:
+        near, far = (246, 316), (315, 276)
+        limb((266, 262), far, 26, sleeve)
+        limb((222, 330), (402, 226), 12, (130, 88, 48, 255))                              # the haft
+        oval(402, 226, 17, 17, (150, 160, 175, 255))
+        limb((194, 262), near, 26, sleeve)
+        hand_of("left", near, 13)
+        hand_of("right", far, 13)
+    if two:
+        tip = (420, 214) if "up" in held else (420, 300)
+        for x in (214, 246):                                                                # the hands
+            oval(x, 300 - (x - 150) * (300 - tip[1]) / 270, 12, 12, skin)
+        limb((150, 300), tip, 13, BLADE + (255,))
+    return np.array(big.resize((width, 420), Image.BOX))
+
+
+def blade(frame, side=None):
+    """The sword's pixels as (how many, angle in degrees, length, spread across it, pieces),
+    for the half of the picture on one side."""
+    near = (np.abs(frame[..., :3].astype(int) - BLADE).max(axis=2) < 45) & (frame[..., 3] > 200)
+    if side:
+        half = frame.shape[1] // 2
+        near[:, :half if side == "right" else 0] = False
+        near[:, half if side == "left" else frame.shape[1]:] = False
+    ys, xs = np.nonzero(near)
+    points = np.stack([xs - xs.mean(), ys - ys.mean()])
+    values, vectors = np.linalg.eigh(np.cov(points))
+    axis = vectors[:, -1] * (1 if vectors[0, -1] >= 0 else -1)
+    along = axis @ points
+    labels, _ = ndimage.label(near, structure=np.ones((3, 3)))
+    return (len(xs), float(np.degrees(np.arctan2(axis[1], axis[0]))), float(np.ptp(along)),
+            float(np.sqrt(values[0])), int((np.bincount(labels.ravel())[1:] > 30).sum()))
+
+
+class HeldThings(unittest.TestCase):
+    """An arm with something in its hand is guessed as one piece with it; in doubt, as before."""
+
+    def puppet(self, *held, view="front", facing=None):
+        figure = fighter(*held)
+        rig = rigs.propose(figure, view, facing, trace_held=True)
+        arms = {p["side"]: p for p in rig["parts"] if p["role"] == "arm"}
+        return figure, Puppet(figure, rig), arms
+
+    def test_nothing_is_traced_unless_it_is_asked_for(self):
+        figure = fighter("right")
+        plain = {p["name"]: p for p in rigs.propose(figure, "front")["parts"]}
+        for name in ("arm_left", "arm_right"):
+            self.assertNotIn("holds", plain[name], name)
+            self.assertNotIn("cut", plain[name], name)
+            self.assertNotIn("swing", plain[name], name)
+        with tempfile.TemporaryDirectory() as folder:
+            Image.fromarray(figure).save(Path(folder) / "figure.png")
+            for flags, traced in (((), False), (("--held",), True)):
+                with self.subTest(flags=flags), contextlib.redirect_stdout(io.StringIO()) as said:
+                    cli.main(["rig", folder, "--force", *flags])
+                    parts = rigs.load(Path(folder) / "rig.json")["parts"]
+                    self.assertEqual(any(p.get("holds") for p in parts), traced, said.getvalue())
+
+    def assert_rigid(self, frames, rest, side=None, what=""):
+        """The sword is one piece, as long and as straight in every frame as at rest; returns how
+        far it turned."""
+        count, angle, length, spread, _ = blade(rest, side)
+        turned = 0.0
+        for i, frame in enumerate(frames):
+            now = blade(frame, side)
+            where = f"{what} frame {i}"
+            self.assertEqual(now[4], 1, f"{where}: the sword is in {now[4]} pieces")
+            self.assertAlmostEqual(now[2] / length, 1, delta=0.12, msg=f"{where}: its length changed")
+            self.assertLess(now[3], 1.25 * spread, f"{where}: it bent")
+            self.assertGreater(now[0], 0.8 * count, f"{where}: part of it is gone")
+            turned = max(turned, abs((now[1] - angle + 90) % 180 - 90))
+        return turned
+
+    def test_at_rest_a_held_arm_leaves_a_soft_edge_as_painted(self):
+        figure = fighter("right")
+        edge = (figure[..., 3] == 255) & ndimage.binary_dilation(figure[..., 3] == 0, iterations=2)
+        figure[edge, 3] = 251                                   # as the rim of a real cut-out often is
+        rig = rigs.propose(figure, "front", trace_held=True)
+        self.assertTrue(next(p for p in rig["parts"] if p["name"] == "arm_right").get("holds"))
+        self.assertLessEqual(rest_difference(Puppet(figure, rig), figure), 1)
+
+    def test_a_sword_in_one_hand_is_traced_with_its_arm(self):
+        figure, pup, arms = self.puppet("right")
+        self.assertTrue(arms["right"].get("holds") and arms["right"].get("cut"))
+        self.assertNotIn("holds", arms["left"], "an empty arm keeps its box")
+        self.assertEqual(arms["left"].get("swing"), 0, "and is not moved, box and all")
+        outline = effects.polygon_mask(figure.shape[:2], arms["right"]["polygon"]) > 0.5
+        sword = (np.abs(figure[..., :3].astype(int) - BLADE).max(axis=2) < 45) & (figure[..., 3] > 200)
+        self.assertEqual(int((ndimage.binary_erosion(sword) & ~outline).sum()), 0,
+                         "some of the sword is outside the outline")
+        tunic = (np.abs(figure[..., :3].astype(int) - (70, 100, 160)).max(axis=2) < 8) & (figure[..., 3] == 255)
+        yy, xx = np.mgrid[:figure.shape[0], :figure.shape[1]]
+        self.assertFalse((outline & tunic & (xx < 250)).any(), "the outline takes in the chest")
+        for y in (90, 180):                                     # the head
+            self.assertFalse(outline[y, 230])
+        self.assertEqual(pup.torn_arms(), [])
+        self.assertLessEqual(rest_difference(pup, figure), 2)
+
+    def test_the_arm_swings_the_sword_as_one_straight_piece(self):
+        clips = (("attack", 25), ("cheer", 25), ("cast", 12), ("wave", 25), ("idle", 0), ("walk", 0))
+        for side, tried in (("right", clips), ("left", clips[:1])):     # the other hand: the blow will do
+            _, pup, _ = self.puppet(side)
+            rest = bare_frames("rest", pup)[0]
+            empty = "arm_left" if side == "right" else "arm_right"
+            for clip, least in tried:
+                with self.subTest(side=side, clip=clip):
+                    frames = bare_frames(clip, pup, step=2)
+                    turned = self.assert_rigid(frames, rest, what=clip)
+                    self.assertGreaterEqual(turned, least, "the arm barely moved")
+                    for t in motion.times(clip):
+                        world = pup.transforms(motion.pose(clip, t, pup.rig))
+                        np.testing.assert_allclose(world[empty], world["body"], atol=1e-9)
+                    self.assertEqual([pieces(f, 1) for f in frames], [1] * len(frames), "something came off")
+                    self.assertNotIn("held still", " ".join(pup.animate(clip).extra.get("notes", [])))
+
+    def test_the_rim_painted_round_a_held_thing_is_not_left_on_the_floor(self):
+        figure = fighter("right")
+        sword = (np.abs(figure[..., :3].astype(int) - BLADE).max(axis=2) < 45) & (figure[..., 3] == 255)
+        rim = ndimage.binary_dilation(sword, iterations=4) & (figure[..., 3] == 0)
+        ground = np.zeros_like(figure)
+        ground[rim] = (20, 16, 12, 40)                          # what a cut-out often leaves of the backdrop
+        pup = Puppet(figure, rigs.propose(figure, "front", trace_held=True), ground)
+        pad = pup.pad_for(["wave"])
+        t = motion.times("wave")[10]                            # the sword is up
+        frame = matte.straight(pup.render(motion.pose("wave", t, pup.rig), t, pad, glow=False, particles=False))
+        ys, xs = np.nonzero(rim)
+        there = frame[ys + pad[1] - pup.offset[1], xs + pad[0] - pup.offset[0], 3]
+        self.assertLess(float(((there > 15) & (there < 100)).mean()), 0.05, "the sword left its outline behind")
+
+    def test_a_blade_swung_below_the_feet_stays_on_the_canvas(self):
+        _, pup, arms = self.puppet("right", "long")
+        self.assertTrue(arms["right"].get("holds"))
+        for clip in ("attack", "cheer", "wave"):
+            for i, frame in enumerate(bare_frames(clip, pup)):
+                rim = max(frame[0, :, 3].max(), frame[-1, :, 3].max(), frame[:, 0, 3].max(), frame[:, -1, 3].max())
+                self.assertLess(int(rim), 128, f"{clip} frame {i}: cut off at the edge")
+
+    def test_a_wave_takes_the_empty_hand_once_the_rig_lets_it_move(self):
+        rig = rigs.propose(fighter("right"), "front", trace_held=True)
+
+        def turns(side):
+            return max(abs(motion.pose("wave", t, rig).parts[f"arm_{side}"].angle) for t in motion.times("wave"))
+        self.assertEqual(turns("left"), 0)
+        self.assertGreater(turns("right"), 25)                  # the sword is waved
+        next(p for p in rig["parts"] if p["name"] == "arm_left").pop("swing", None)
+        self.assertGreater(turns("left"), 60)
+        self.assertEqual(turns("right"), 0)
+
+    def test_with_a_sword_in_each_hand_a_wave_brandishes_them_clear_of_the_face(self):
+        _, pup, _ = self.puppet("right", "left")
+        pad = pup.pad_for(["wave"])
+        eyes = [(e["center"][0] + pad[0] - pup.offset[0], e["center"][1] + pad[1] - pup.offset[1],
+                 max(e["radius"])) for e in pup.rig["eyes"]]
+        self.assertEqual(len(eyes), 2)
+        frames = bare_frames("wave", pup, step=2)
+        for side in ("right", "left"):
+            turned = self.assert_rigid(frames, bare_frames("rest", pup)[0], side, "wave")
+            self.assertGreater(turned, 8, f"the {side} sword did not move")
+        yy, xx = np.mgrid[:frames[0].shape[0], :frames[0].shape[1]]
+        for i, frame in enumerate(frames):
+            sword = np.abs(frame[..., :3].astype(int) - BLADE).max(axis=2) < 45
+            for x, y, radius in eyes:
+                self.assertFalse((sword & (np.hypot(xx - x, yy - y) < radius)).any(), f"frame {i}")
+
+    def test_a_thing_held_by_the_head_is_not_raised_over_the_eyes(self):
+        eyes = [{"center": [x, 100], "radius": [8, 10]} for x in (85, 115)]
+        for blade, near in ((150, True), (205, False)):             # an upright sword, by the face or clear
+            outline = [[120, 145], [blade, 140], [blade, 40], [blade + 8, 40], [blade + 8, 156], [120, 156]]
+            rig = rigs.validate({"size": [240, 260], "height": 200, "eyes": eyes, "parts": [
+                {"name": "body", "pivot": [100, 240]},
+                {"name": "arm_right", "side": "right", "pivot": [124, 150], "holds": True, "cut": True,
+                 "polygon": outline}]})
+            highest = 0.0
+            for t in motion.times("cheer"):
+                angle = motion.pose("cheer", t, rig).parts["arm_right"].angle
+                moved = warp.apply(warp.rotate(angle), np.array(outline, float) - (124, 150)) + (124, 150)
+                covered = effects.polygon_mask((260, 240), moved.tolist()) > 0.5
+                for eye in eyes:
+                    self.assertFalse(covered[eye["center"][1], eye["center"][0]], f"{blade}: over an eye")
+                highest = max(highest, -angle)
+            if near:
+                self.assertTrue(5 < highest < 34, highest)
+            else:
+                self.assertAlmostEqual(highest, 34, delta=0.5)
+
+    def test_the_side_a_figure_faces_strikes_first(self):
+        for facing in ("left", "right"):
+            _, pup, _ = self.puppet("right", "left", view="side", facing=facing)
+            self.assertEqual(motion.Pose(pup.rig).casting_side(), [facing])
+
+    def test_a_weapon_in_both_hands_is_held_still(self):
+        for held in ("both", "up"):
+            _, pup, arms = self.puppet(held)
+            for side, arm in arms.items():
+                self.assertNotIn("holds", arm, f"{held}: the {side} arm took the weapon")
+                self.assertNotIn("swing", arm, f"{held}: {side}")
+            rest = bare_frames("rest", pup)[0]
+            for clip in ("attack", "cheer"):
+                with self.subTest(held=held, clip=clip):
+                    self.assertIn("held still", " ".join(pup.animate(clip).extra.get("notes", [])))
+                    for t in motion.times(clip):
+                        world = pup.transforms(motion.pose(clip, t, pup.rig))
+                        for side in ("left", "right"):              # the arms go where the body goes
+                            np.testing.assert_allclose(world[f"arm_{side}"], world["body"], atol=1e-9)
+                    self.assert_rigid(bare_frames(clip, pup, step=3), rest, what=clip)
+
+    def test_two_hands_with_one_out_to_the_side_are_held_still(self):
+        for held in (("belt",), ("belt", "gloves"), ("belt", "gloves", "bare")):
+            with self.subTest(held=held):
+                _, pup, arms = self.puppet(*held)
+                for side, arm in arms.items():
+                    self.assertNotIn("holds", arm, f"the {side} arm took the axe from the other hand")
+                for clip in ("attack", "cheer", "wave"):
+                    self.assertIn("held still", " ".join(pup.animate(clip, frames=8).extra.get("notes", [])), clip)
+                    for t in motion.times(clip):
+                        world = pup.transforms(motion.pose(clip, t, pup.rig))
+                        for side in ("left", "right"):
+                            np.testing.assert_allclose(world[f"arm_{side}"], world["body"], atol=1e-9)
+
+    def test_cloth_of_two_colours_is_not_taken_for_an_arm(self):
+        _, _, arms = self.puppet("scarf")
+        for side, arm in arms.items():
+            self.assertNotIn("holds", arm, f"{side}: a scarf has no hand")
+            self.assertNotIn("swing", arm, f"{side}: the real arm is still free to move")
+
+    def test_an_arm_that_comes_out_low_is_not_traced_from_there(self):
+        _, _, arms = self.puppet("right", "cloak")
+        self.assertNotIn("holds", arms["right"], "a joint halfway down would fold the arm in the middle")
+        self.assertNotIn("swing", arms["left"])
+
+    def test_a_raised_sword_beside_a_hanging_arm_is_traced(self):
+        for side in ("right", "left"):
+            with self.subTest(side=side):
+                _, pup, arms = self.puppet(side, "raised")
+                self.assertTrue(arms[side].get("holds"), "the hanging arm was taken for the sword's other end")
+                rest = bare_frames("rest", pup)[0]
+                self.assertGreater(self.assert_rigid(bare_frames("attack", pup, step=3), rest, what="attack"), 12)
+
+    def test_a_gloved_hand_keeps_its_box_and_animate_names_the_arm_it_leaves_still(self):
+        _, pup, arms = self.puppet("right", "left", "left glove")
+        self.assertTrue(arms["right"].get("holds"))
+        self.assertNotIn("holds", arms["left"])
+        self.assertEqual(arms["left"].get("swing"), 0)
+        self.assertIn("arm_left is held still", " ".join(pup.animate("cheer", frames=8).extra.get("notes", [])))
+        self.assertNotIn("held still", " ".join(pup.animate("attack", frames=8).extra.get("notes", [])))
+
+    def test_a_ribbon_is_not_taken_for_an_arm(self):
+        _, _, arms = self.puppet("ribbon")
+        for side, arm in arms.items():
+            self.assertNotIn("holds", arm, side)
+
+    def test_a_long_weapon_that_runs_up_behind_the_head_is_not_cut_in_two(self):
+        for held in ("spear", "staff"):
+            with self.subTest(held=held):
+                _, pup, arms = self.puppet(held)
+                for side, arm in arms.items():
+                    self.assertNotIn("holds", arm, f"{side}: part of the shaft is behind the head")
+                for clip in ("attack", "cheer", "wave"):
+                    self.assertIn("held still", " ".join(pup.animate(clip, frames=8).extra.get("notes", [])), clip)
+                    for t in motion.times(clip):
+                        world = pup.transforms(motion.pose(clip, t, pup.rig))
+                        for side in ("left", "right"):
+                            np.testing.assert_allclose(world[f"arm_{side}"], world["body"], atol=1e-9)
+
+    def test_a_scarf_the_colour_of_skin_is_not_taken_for_an_arm(self):
+        for paint in ("tan", "blond"):
+            with self.subTest(paint=paint):
+                _, _, arms = self.puppet("scarf", paint)
+                for side, arm in arms.items():
+                    self.assertNotIn("holds", arm, f"{side}: a scarf has no hand")
+                    self.assertNotIn("swing", arm, f"{side}: the real arm is still free to move")
+                _, _, arms = self.puppet("left", "scarf", paint)
+                self.assertTrue(arms["left"].get("holds"))
+                self.assertNotIn("holds", arms["right"], "the scarf was taken for a second weapon")
+
+    def test_an_arm_hidden_at_the_shoulder_is_traced_from_the_other_shoulder(self):
+        _, pup, arms = self.puppet("right", "left", "cape")
+        self.assertTrue(arms["left"].get("holds"))
+        self.assertTrue(arms["right"].get("holds"), "the arm that comes out from under the cape was left still")
+        self.assertAlmostEqual(arms["right"]["pivot"][1], arms["left"]["pivot"][1], delta=0.06 * pup.H,
+                               msg="it should turn about the shoulder, not where it shows")
+        rest = bare_frames("rest", pup)[0]
+        frames = bare_frames("cheer", pup, step=3)
+        for side in ("right", "left"):
+            self.assertGreater(self.assert_rigid(frames, rest, side, "cheer"), 12, side)
+        self.assertEqual([pieces(f, 1) for f in frames], [1] * len(frames), "something came off")
+        self.assertNotIn("held still", " ".join(pup.animate("cheer", frames=8).extra.get("notes", [])))
+
+    def test_an_empty_sleeve_of_the_same_cloth_does_not_count_as_a_second_hand(self):
+        for side in ("right", "left"):
+            with self.subTest(side=side):
+                _, _, arms = self.puppet(side, "level", "inked")
+                self.assertTrue(arms[side].get("holds"))
+
+    def test_the_round_under_a_traced_joint_ends_softly(self):
+        _, pup, _ = self.puppet("right", "raised")
+        (_, under, _), _ = pup.backings["arm_right"]
+        alpha = under[..., 3]
+        self.assertGreater(int(((alpha > 30) & (alpha < 225)).sum()), 10, "a hard rim shows as the arm turns")
+
+    def test_a_wave_shows_when_the_weapon_is_up_already(self):
+        _, pup, arms = self.puppet("right", "high")
+        self.assertTrue(arms["right"].get("holds"))
+        self.assertEqual(arms["left"].get("swing"), 0)
+        turns = [motion.pose("wave", t, pup.rig).parts["arm_right"].angle for t in motion.times("wave")]
+        self.assertGreater(max(turns) - min(turns), 24, "the sword barely stirs")
+        rest = bare_frames("rest", pup)[0]
+        self.assertGreater(self.assert_rigid(bare_frames("wave", pup, step=2), rest, what="wave"), 10)
+        self.assertIn("arm_left is kept still", " ".join(pup.animate("wave", frames=8).extra.get("notes", [])))
+
+    def test_the_3d_model_keeps_an_armed_arm_on_the_body(self):
+        figure, pup, _ = self.puppet("right")
+        model = relief.build(figure, pup.rig)
+        self.assertEqual(sorted(model.pieces), ["body"])
+
 
 def face():
     """A head with dark-ringed eye whites and teeth, a white collar, on pure white."""

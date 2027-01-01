@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-from . import effects, matte, motion, rig as rigs, warp
+from . import effects, held, matte, motion, rig as rigs, warp
 
 # which part claims a pixel first when polygons overlap
 CLAIM = ("item", "arm", "hat", "foot", "head", "sway", "wing", "tail", "prop", "body")
@@ -83,6 +83,18 @@ def _slivers(mask, alpha, pivot, height):
     return solid & ~opened & (np.hypot(gx - pivot[0], gy - pivot[1]) < 0.14 * height)
 
 
+def _specks(mask, alpha, pivot, height):
+    """Soft scraps of the body's edge by the joint that went with a traced arm: apart from the arm's solid
+    paint they would turn with it as specks, so they stay with the body."""
+    labels, n = ndimage.label(mask & (alpha > 128), structure=np.ones((3, 3)))
+    if not n:
+        return np.zeros_like(mask)
+    solid = labels == np.bincount(labels.ravel())[1:].argmax() + 1
+    yy, xx = np.ogrid[:mask.shape[0], :mask.shape[1]]
+    near = np.hypot(xx - pivot[0], yy - pivot[1]) < 0.14 * height
+    return mask & (alpha < 250) & ~ndimage.binary_dilation(solid, iterations=2) & near
+
+
 def _backing(picture, limb, stays, pivot, height):
     """What of a limb behind the body the body hides, made up: the limb's own paint, shaded, carried a
     little way on toward the joint, so that a limb that moves leaves no gap where it went in.
@@ -115,6 +127,66 @@ def _backing(picture, limb, stays, pivot, height):
                                          np.full((int(hidden.sum()), 1), 255.0)], axis=1).astype(np.uint8)
     outline[around(travel)] = picture[around(travel)]
     return paint, outline
+
+
+def _joint(picture, limb, stays, pivot, height):
+    """What an arm traced along the body needs at its joint, or None: (under, outline, over, seam).
+
+    over is the body's own paint about the pivot. It stays on top of the arm, which so turns in under
+    the shoulder or the cuff. under is a round of the arm's paint, shaded, beneath everything (shown only
+    inside outline), so that the arm leaves no notch as it turns. seam is the arm's own paint along the
+    cut, which stays where it is while the arm has hardly turned: the outline does not follow the paint
+    to the pixel, and the ragged edge would show."""
+    yy, xx = np.ogrid[:limb.shape[0], :limb.shape[1]]
+    away = np.hypot(xx - pivot[0], yy - pivot[1])
+    cut = limb & ndimage.binary_dilation(stays, iterations=3) & (away < 0.12 * height)
+    if not cut.any():
+        return None
+    radius = float(np.clip(np.percentile(away[cut], 95), 0.015 * height, 0.06 * height))
+    whole = picture[..., 3] == 255                  # over or under softer paint it would show at rest
+    share = np.clip((radius - away) / 2.0 + 0.5, 0, 1)
+    over = np.where((stays & whole & (share > 0))[..., None], picture, 0).astype(np.uint8)
+    over[..., 3] = np.round(share * over[..., 3])
+    round_ = (away <= radius) & whole
+    own = round_ & limb
+    if not own.any() or not over[..., 3].any():
+        return None
+    ys, xs = np.nonzero(round_)
+    travel = int(round(0.12 * height))
+    around = (slice(max(0, ys.min() - travel), ys.max() + travel + 1),
+              slice(max(0, xs.min() - travel), xs.max() + travel + 1))
+    inner = ndimage.binary_erosion(limb[around], iterations=max(1, int(0.008 * height)))   # not its edge
+    clean = own[around] & inner if (own[around] & inner).any() else own[around]
+    colour = 0.9 * effects.inpaint(picture[around][..., :3].astype(np.float32), ~clean)
+    under, outline = np.zeros_like(picture), np.zeros_like(picture)
+    colour *= (1.0 - 0.35 * np.clip((away[around] / radius - 0.55) / 0.45, 0, 1))[..., None]   # turned from the light
+    soft = np.clip(radius - away, 0, 1.6)[around] / 1.6
+    patch = whole[around] & (soft > 0)
+    under[around][patch] = np.concatenate([np.clip(colour[patch] + 0.5, 0, 255),
+                                           np.round(255 * soft[patch])[:, None]], axis=1).astype(np.uint8)
+    outline[around] = picture[around]
+    band = max(3.0, 0.012 * height)
+    share = np.clip(2.0 - 2.0 * ndimage.distance_transform_edt(~stays) / band, 0, 1) * (away < 0.12 * height + band)
+    seam = np.where((limb & whole & (share > 0))[..., None], picture, 0).astype(np.uint8)
+    seam[..., 3] = np.round(share * seam[..., 3])
+    return under, outline, over, seam
+
+
+def _flaps(picture, mask, stays, pivot, height):
+    """The body's own paint that the arm's outline took along at the joint: the edge of a lapel or of
+    a strap. Turned with the arm it would be a dark scrap lying on the arm."""
+    yy, xx = np.ogrid[:mask.shape[0], :mask.shape[1]]
+    away = np.hypot(xx - pivot[0], yy - pivot[1])
+    by = ndimage.binary_dilation(stays, iterations=max(2, int(0.008 * height)))
+    out = mask & by & (away < 0.1 * height)
+    deeper = mask & ~by & (away < 0.15 * height)
+    if not (out.any() and deeper.any()):
+        return np.zeros_like(mask)
+    colour = held._lab(picture[..., :3])
+    body, arm = (held._palette(colour[where], 0.02) for where in (stays & (away < 0.1 * height), deeper))
+    at = colour[out]
+    out[out] = (held._close(at, body, 12) | (at[:, 0] < 30)) & ~held._close(at, arm, 16)     # or a dark line
+    return out
 
 
 def _within(placed, outline):
@@ -235,7 +307,14 @@ class Puppet:
         self.loose = {name for name, _, _ in self.cut}             # parts on layers of their own
         self.caps, self.skirts = {}, {}
         for name, layer, corner in self.cut:
-            if self.parts[name]["role"] in ("arm", "foot") and self.parts[name]["z"] >= 0:
+            if name in self.shoulders:                  # traced along the body: that stays on top
+                over, seam = self.shoulders[name]
+                [(_, cap, at)] = self._boxed([(name, over)])
+                self.caps[name] = (cap, at)
+                if seam[..., 3].any():
+                    [(_, skirt, at)] = self._boxed([(name, seam)])
+                    self.skirts[name] = (skirt, at)
+            elif self.parts[name]["role"] in ("arm", "foot") and self.parts[name]["z"] >= 0:
                 cap, skirt = self._cap(name, layer, corner)
                 self.caps[name] = (cap, corner)
                 if skirt[..., 3].any():
@@ -278,6 +357,12 @@ class Puppet:
         if feet:
             away = np.stack([ndimage.distance_transform_edt(~mask) for _, mask in feet])
             owner = np.where(away.min(axis=0) < 0.07 * self.H, away.argmin(axis=0), -1)
+        held = np.zeros(solid.shape, bool)      # what hugs the outline of a held thing is that thing's own
+        for name, layer, (x, y) in self.cut:    # rim, not floor: left behind, it would draw the thing again
+            if self.parts[name].get("holds"):
+                held[y:y + layer.shape[0], x:x + layer.shape[1]] |= layer[..., 3] > 0
+        if held.any():
+            alpha[(owner < 0) & ndimage.binary_dilation(held, iterations=max(1, int(0.04 * self.H)))] = 0
         out, under = [], 0.025 * self.H
         for index, (name, mask) in enumerate(feet + [("root", solid)]):
             share = np.where(owner == (index if name != "root" else -1), alpha, 0)
@@ -318,13 +403,26 @@ class Puppet:
         """The arms whose outline runs through a blade, a sleeve or a flame, so that moving it off
         would leave a second piece loose. Arms the rig gives a "cut" or "swing" about are not asked."""
         if self._torn is None:
-            around = np.ones((3, 3))
-            labels, _ = ndimage.label(self._sheet(), structure=around)
-            whole = labels == np.bincount(labels.ravel())[1:].argmax() + 1      # specks were loose already
+            whole = self._whole()
             self._torn = [p["name"] for p in self.rig["parts"]
                           if p["role"] == "arm" and p.get("polygon") and not {"cut", "swing"} & set(p)
                           and self._tears(whole, p["name"])]
         return self._torn
+
+    def kept_arms(self):
+        """The arms the rig keeps still ("swing": 0, as the guess does beside a traced arm) that hold
+        something too, their outlines running through it: a clip that would move one says so."""
+        if not any(p.get("holds") for p in self.rig["parts"]):
+            return []
+        whole = self._whole()
+        return [p["name"] for p in self.rig["parts"]
+                if p["role"] == "arm" and p.get("polygon") and p.get("swing") == 0 and not {"cut", "holds"} & set(p)
+                and self._tears(whole, p["name"])]
+
+    def _whole(self):
+        """The main piece of the sheet: specks were loose already."""
+        labels, _ = ndimage.label(self._sheet(), structure=np.ones((3, 3)))
+        return labels == np.bincount(labels.ravel())[1:].argmax() + 1
 
     def _tears(self, whole, name):
         own, other = np.zeros(whole.shape, bool), np.zeros(whole.shape, bool)
@@ -394,7 +492,7 @@ class Puppet:
     def _cut_layers(self, figure):
         """Lift held items (or any part marked "cut") off, and fill in what was behind."""
         base = figure.copy()
-        layers, self.backings = [], {}
+        layers, self.backings, self.shoulders = [], {}, {}
         wanted = [p for p in self.rig["parts"] if p.get("cut", p["role"] == "item") and p.get("polygon")]
         margin = max(1, int(round(0.006 * self.H)))           # take the item's own outline along
         # the painting's soft fringe has only backdrop behind it, and laid over itself it turns more solid
@@ -404,6 +502,9 @@ class Puppet:
             inked = base[..., 3] > 0
             drawn = effects.polygon_mask(base.shape[:2], part["polygon"]) > 0.5
             mask = ndimage.binary_dilation(drawn, iterations=margin) & inked
+            if part["role"] == "arm" and part.get("holds"):    # the margin takes its own soft edge, no one else's
+                mask &= drawn | ndimage.binary_dilation(drawn & (base[..., 3] > 128), iterations=2)
+                mask &= ~_flaps(base, mask, (base[..., 3] >= 250) & ~mask, part["pivot"], self.H)
             if part["z"] < 0:       # behind the body, so the seam between them is the body's edge, not its own
                 mask &= drawn | ndimage.binary_dilation(~inked, iterations=margin + 1)
             if not mask.any():
@@ -415,12 +516,20 @@ class Puppet:
                 grazed = _slivers(mask, base[..., 3], part["pivot"], self.H)
                 beside = ndimage.binary_dilation(inked & ~mask, iterations=2)       # no crumbs in mid air
                 mask &= ~ndimage.binary_propagation(grazed & beside, mask=grazed)
-            layer = np.where(mask[..., None], base, 0).astype(np.uint8)
+            specks = np.zeros_like(mask)        # go back to the body after the cut, so they tint no fill
+            if part["role"] == "arm" and part.get("holds"):
+                specks = _specks(mask, base[..., 3], part["pivot"], self.H)
+            layer = np.where((mask & ~specks)[..., None], base, 0).astype(np.uint8)
             stays = (base[..., 3] >= 250) & ~mask
             if part["role"] == "foot" and part["z"] < 0:
                 backing = _backing(base, mask, stays, part["pivot"], self.H)
                 if backing is not None:
                     self.backings[part["name"]] = backing
+            if part["role"] == "arm" and part.get("holds") and part["z"] >= 0:
+                joint = _joint(base, mask, stays, part["pivot"], self.H)
+                if joint is not None:
+                    self.backings[part["name"]] = joint[:2]
+                    self.shoulders[part["name"]] = joint[2:]
             reach = max(3, int(0.035 * self.H))
             if part["role"] in ("arm", "foot"):
                 cover = _closed_round(stays, 2 * reach)    # wider than an item: round its edge, not steps
@@ -436,11 +545,11 @@ class Puppet:
             yy, xx = np.ogrid[:base.shape[0], :base.shape[1]]
             lap = mask & ndimage.binary_dilation(stays, iterations=2) & (base[..., 3] >= 250) & ~fringe \
                 & (np.hypot(xx - gx, yy - gy) < 0.12 * self.H) & (part["z"] >= 0)
-            kept = base[lap].copy()
+            kept = base[lap | specks].copy()
             base[mask] = 0
             base[behind] = np.concatenate([np.clip(colour[behind] + 0.5, 0, 255),
                                            np.round(255 * cover[behind])[:, None]], axis=1).astype(np.uint8)
-            base[lap] = kept
+            base[lap | specks] = kept
             layers.append((part["name"], layer))
         layers.reverse()                   # pasting order: behind ones nearest first, then front ones upwards
         under = [x for x in layers if self.parts[x[0]]["z"] < 0]
@@ -648,16 +757,22 @@ class Puppet:
             if name in self.caps:
                 cap, corner = self.caps[name]
                 above = self.parts[name]["parent"]
-                placed = warp.place(self._source("cap " + name, cap, t, None, corner),
-                                    view @ world[above] @ warp.translate(*corner), shape)
+                sheet = self._source("cap " + name, cap, t, None, corner)
+                if name in self.shoulders:          # it is part of the sheet, and bends as the sheet does
+                    placed = warp.draped(sheet, map_x - corner[0], map_y - corner[1])
+                else:
+                    placed = warp.place(sheet, view @ world[above] @ warp.translate(*corner), shape)
                 warp.paste(canvas, placed)
                 if name in self.skirts:
                     skirt, corner = self.skirts[name]
                     turn = np.linalg.inv(world[above]) @ world[name]
                     left = (SKIRT[1] - abs(math.atan2(turn[1, 0], turn[0, 0]))) / (SKIRT[1] - SKIRT[0])
                     if left > 0:
-                        placed = warp.place(self._source("skirt " + name, skirt, t, None, corner),
-                                            view @ world[above] @ warp.translate(*corner), shape)
+                        sheet = self._source("skirt " + name, skirt, t, None, corner)
+                        if name in self.shoulders:
+                            placed = warp.draped(sheet, map_x - corner[0], map_y - corner[1])
+                        else:
+                            placed = warp.place(sheet, view @ world[above] @ warp.translate(*corner), shape)
                         warp.paste(canvas, placed, min(left, 1.0))
 
         for name, ((_, paint, corner), (_, outline, edge)) in self.backings.items():   # beneath all: gaps only
@@ -775,8 +890,20 @@ class Puppet:
     # -------------------------------------------------------------- clips
 
     def pad_for(self, clips):
-        """Room around the picture for jumps, raised arms and particles."""
-        return (int(0.55 * self.H), int(0.8 * self.H), int(0.55 * self.H), int(0.15 * self.H))
+        """Room around the picture for jumps, raised arms and particles, and more where what an arm
+        holds swings further than that."""
+        left, top, right, bottom = (int(share * self.H) for share in (0.55, 0.8, 0.55, 0.15))
+        held = [p for p in self.rig["parts"] if p.get("holds") and p.get("polygon")]
+        if held:                                                    # follow their outlines through the clips
+            h, w = self.base.shape[:2]
+            for clip in clips:
+                for t in motion.times(clip):
+                    world = self.transforms(motion.pose(clip, t, self.rig))
+                    xs, ys = np.concatenate([warp.apply(world[p["name"]], np.array(p["polygon"], float))
+                                             for p in held]).T
+                    left, top = max(left, math.ceil(-xs.min())), max(top, math.ceil(-ys.min()))
+                    right, bottom = max(right, math.ceil(xs.max() - w)), max(bottom, math.ceil(ys.max() - h))
+        return left, top, right, bottom
 
     def animate(self, clip, frames=None, scale=1.0, **options):
         """Every frame of one clip, trimmed to a common size."""
@@ -789,12 +916,14 @@ class Puppet:
         pad = self.pad_for([clip])
         full = max(1.0, scale)          # sampling at points would alias: draw at full size, average down
         pieces, notes, stilled = [], [], False
+        kept, missed = self.kept_arms(), False
         for t in motion.times(clip, frames):          # keep only what each frame painted
             pose = motion.pose(clip, t, self.rig)
             notes += [n for n in pose.notes if n not in notes]
             stilled = stilled or bool(self.torn_arms()) and any(
                 name not in self.loose and abs(pose.parts[name].angle * swing) > 8.0
                 for name, swing in self.swing.items())
+            missed = missed or any(abs(pose.parts[name].angle) > 8.0 for name in kept)
             frame = matte.straight(self.render(pose, t, pad, full, **options))
             ys, xs = np.nonzero(frame[..., 3])
             box = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if ys.size else None
@@ -812,8 +941,14 @@ class Puppet:
             drawn = [matte.resize(f, size) for f in drawn]
         if stilled:
             notes.append(f"{clip}: the arms are held still, because moving {' and '.join(self.torn_arms())} "
-                         f"would break something in two. Draw that outline round all the arm holds, take the arm "
-                         f"parts out (two hands on one thing), or set \"cut\": true to move it as it is")
+                         f"would break something in two. For a thing held in one hand, `rig --held --force` may trace it "
+                         f"(it replaces the rig); or draw that outline round all the arm holds and add \"cut\": true and "
+                         f"\"holds\": true. With two hands on one thing, take the arm parts out")
+        if missed:
+            one = len(kept) == 1
+            notes.append(f"{clip}: {' and '.join(kept)} {'is' if one else 'are'} held still, because moving "
+                         f"{'it' if one else 'them'} would break something in two. To move an arm, draw its outline round "
+                         f"all it holds, add \"cut\": true and \"holds\": true and take out \"swing\"")
         ax, ay = self.rig["anchor"]
         anchor = (round(float((ax + pad[0]) * full - x0) * scale / full, 2),
                   round(float((ay + pad[1]) * full - y0) * scale / full, 2))
