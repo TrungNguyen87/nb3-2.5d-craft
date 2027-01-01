@@ -33,4 +33,4 @@ Commands, as `python scripts/chibi.py <command>` (each takes -h):
 Needs numpy, scipy and Pillow. Nothing else. The HTML pages work from file://.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.0-dev"

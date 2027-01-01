@@ -111,7 +111,7 @@ The tests measure these on their own test pictures. Real art can do worse, so lo
 1. In `kit/puppet/motion.py` write `def nod(pose, t):`. Use `pose.move(role, ...)`, `pose.arms(degrees)`, `pose.root.add(...)`, `pose.eyes`, `pose.glow`, `pose.lift`, `pose.particles` and the little curves at the top of the file. `bow` is a short one to copy.
 2. Add it to `CLIPS`: `"nod": Clip(nod, frames, fps, loop, "what it does")`. Every command that takes `--clips` now knows it. The walkable page uses only the clips picked in `character()` in `scene.py`.
 3. Render it and watch it: `python3 scripts/chibi.py animate samples/chibi/robot.png --clips nod -o try/nod`.
-4. Add a row to `references/motion.md`, run the tests, then `python3 tools/sync_kit.py`. The wardrobe tests run every clip and fail when a figure leaves the frame.
+4. Add a row to `references/motion.md`, run `python3 tools/sync_kit.py`, then run the tests. The wardrobe tests run every clip and fail when a figure leaves the frame.
 
 ## Add a command
 
