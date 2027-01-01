@@ -9,7 +9,7 @@ Four agent skills that make painted 3D chibi art move without repainting it. The
 ## State at 1.0.0-dev (2027-01-01)
 
 - Development is on the branch `claude/exciting-mccarthy-xw9igj`. Until it is merged, `main` holds the old pixel-art skills.
-- The version is `__version__` in `kit/puppet/__init__.py`; the first snapshot is the tag `v1.0.0-dev`. Changes are listed in `CHANGELOG.md`.
+- The version is `__version__` in `kit/puppet/__init__.py`. Changes are listed in `CHANGELOG.md`.
 - `.claude-plugin/plugin.json` has no `version` on purpose: with one, people who installed the plugin get no later commits until it changes. Add it at the first release.
 
 ## Commands
@@ -71,4 +71,5 @@ It passes with warnings. The ones about a missing `version` and about this file 
 - Painting new art has not been tried with a real image model (NB3).
 - The dress-up skill has no ready-made example.
 - Merge into `main`: the README's `git clone` gets the old skills until then.
+- There is no git tag yet: `v1.0.0-dev` has to be made on GitHub or from a local clone (the cloud session that set the version could not push tags).
 - `claude plugin validate .` advises a one-line `/plugin install` command in the README.
